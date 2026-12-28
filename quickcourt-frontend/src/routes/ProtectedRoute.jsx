@@ -1,0 +1,1 @@
+import {Navigate,Outlet} from 'react-router-dom';import {useAuth} from '../hooks/useAuth.js';export default function ProtectedRoute({roles}){const {user}=useAuth();if(!user)return <Navigate to="/login" replace/>;if(roles&&!roles.includes(String(user.role||'USER').toUpperCase()))return <Navigate to="/redirect" replace/>;return <Outlet/>;}

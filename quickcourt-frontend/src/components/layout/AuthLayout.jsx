@@ -1,0 +1,1 @@
+import {Link,Outlet} from 'react-router-dom';export default function AuthLayout(){return <div className="min-h-screen bg-gradient-to-br from-brand-50 to-white"><div className="p-6"><Link to="/" className="text-xl font-black text-brand-600">QuickCourt.</Link></div><div className="mx-auto max-w-md px-4 py-8"><Outlet/></div></div>}

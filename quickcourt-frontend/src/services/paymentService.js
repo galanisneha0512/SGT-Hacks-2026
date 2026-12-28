@@ -1,0 +1,1 @@
+import {apiRequest} from './api.js';export const paymentService={list:()=>apiRequest('/payments'),get:(id)=>apiRequest('/payments/'+id),create:(payload)=>apiRequest('/payments',{method:'POST',body:payload}),update:(id,payload)=>apiRequest('/payments/'+id,{method:'PUT',body:payload}),remove:(id)=>apiRequest('/payments/'+id,{method:'DELETE'})};

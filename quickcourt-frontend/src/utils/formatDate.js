@@ -1,0 +1,1 @@
+export function formatDate(value,options={dateStyle:'medium'}){if(!value)return '—';return new Intl.DateTimeFormat('en-IN',options).format(new Date(value));}export function formatTime(value){if(!value)return '—';return new Intl.DateTimeFormat('en-IN',{hour:'2-digit',minute:'2-digit'}).format(new Date(value));}

@@ -1,0 +1,1 @@
+import {apiRequest} from '../../services/api.js';export const adminService={users:()=>apiRequest('/admin/users'),facilities:()=>apiRequest('/admin/facilities'),bookings:()=>apiRequest('/admin/bookings'),approveFacility:id=>apiRequest(`/admin/facilities/${id}/approve`,{method:'PATCH'})};
