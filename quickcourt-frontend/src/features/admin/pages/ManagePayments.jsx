@@ -68,7 +68,11 @@ export default function ManagePayments() {
         <StatsCard
           label="Total Refunded"
           value={formatCurrency(summary?.totalRefunded)}
-          subtext="Returned to players"
+          subtext={
+            Number(summary?.pendingRefunds || 0) > 0
+              ? `${formatCurrency(summary.pendingRefunds)} pending settlement`
+              : 'Returned to players'
+          }
           icon="↩️"
           accent="sky"
         />

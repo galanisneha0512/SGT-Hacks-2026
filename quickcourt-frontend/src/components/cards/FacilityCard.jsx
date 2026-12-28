@@ -10,10 +10,16 @@ export default function FacilityCard({ facility = {}, index = 0, layout = 'grid'
   const primarySport = sports[0]?.sportName || 'Multi-sport';
   const imgSrc = getVenueImage(facility);
   const badgeText = getVenueBadge(facility, index);
-  const rating =
-    facility.rating || (4.7 + ((Number(id.replace(/\D/g, '')) || index) % 3) * 0.1).toFixed(1);
+  const hasLiveRating =
+    facility.averageRating != null && Number(facility.averageRating) > 0;
+  const rating = hasLiveRating
+    ? Number(facility.averageRating).toFixed(1)
+    : facility.rating || (4.7 + ((Number(id.replace(/\D/g, '')) || index) % 3) * 0.1).toFixed(1);
+  const reviewCount = facility.reviewCount != null ? Number(facility.reviewCount) : null;
   const price =
-    facility.pricePerHour || 450 + ((Number(id.replace(/\D/g, '')) || index) % 3) * 200;
+    facility.startingPrice != null && Number(facility.startingPrice) > 0
+      ? Number(facility.startingPrice)
+      : facility.pricePerHour || 450 + ((Number(id.replace(/\D/g, '')) || index) % 3) * 200;
   const targetUrl = `/user/facilities/${id}`;
 
   const [saved, setSaved] = useState(() => getFavorites().includes(id));
@@ -73,6 +79,7 @@ export default function FacilityCard({ facility = {}, index = 0, layout = 'grid'
                 className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#eaf3ed] px-2.5 py-0.5 text-xs font-bold text-[#18422f] tabular-nums transition hover:bg-[#dceade]"
               >
                 <IconStar className="h-3 w-3" /> {rating}
+                {reviewCount > 0 && <span className="font-normal text-[#5c6862]">({reviewCount})</span>}
               </Link>
             </div>
             <p className="mt-1 inline-flex items-center gap-1 text-xs text-[#66716b]">
@@ -149,6 +156,7 @@ export default function FacilityCard({ facility = {}, index = 0, layout = 'grid'
             className="inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-xs font-bold text-[#18422f] tabular-nums transition hover:bg-[#eaf3ed]"
           >
             <IconStar className="h-3.5 w-3.5" /> {rating}
+            {reviewCount > 0 && <span className="font-normal text-[#66716b]">({reviewCount})</span>}
           </Link>
         </div>
 

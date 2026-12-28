@@ -84,7 +84,11 @@ export default function AdminDashboard() {
         <StatsCard
           label="Net Revenue"
           value={formatCurrency(revenue.netRevenue)}
-          subtext={`${formatCurrency(revenue.totalRevenue)} collected · ${formatCurrency(revenue.totalRefunded)} refunded`}
+          subtext={
+            Number(revenue.pendingRefunds || 0) > 0
+              ? `${formatCurrency(revenue.totalRevenue)} collected · ${formatCurrency(revenue.pendingRefunds)} pending refund`
+              : `${formatCurrency(revenue.totalRevenue)} collected · ${formatCurrency(revenue.totalRefunded)} refunded`
+          }
           icon="💰"
           accent="emerald"
         />

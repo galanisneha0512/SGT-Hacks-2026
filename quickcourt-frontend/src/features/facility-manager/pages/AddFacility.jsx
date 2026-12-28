@@ -3,15 +3,18 @@ import { Link, useNavigate } from 'react-router-dom';
 import PageShell from '../../../components/common/PageShell.jsx';
 import Input from '../../../components/common/Input.jsx';
 import Button from '../../../components/common/Button.jsx';
+import FacilityImageUpload from '../components/FacilityImageUpload.jsx';
 import { useAuth } from '../../../hooks/useAuth.js';
 import { managerService } from '../managerService.js';
 import { facilityService } from '../../facilities/facilityService.js';
+import { saveFacilityImages } from '../../../utils/clientStore.js';
 
 export default function AddFacility() {
   const { user } = useAuth();
   const navigate = useNavigate();
 
   const [sports, setSports] = useState([]);
+  const [images, setImages] = useState([]);
   const [form, setForm] = useState({
     facilityName: '',
     description: '',
@@ -59,7 +62,7 @@ export default function AddFacility() {
 
     setSaving(true);
     try {
-      await managerService.createFacility({
+      const created = await managerService.createFacility({
         ownerId: user.userId,
         facilityName: form.facilityName.trim(),
         description: form.description.trim() || null,
@@ -71,6 +74,28 @@ export default function AddFacility() {
         sportIds: form.sportIds,
         submitForApproval: form.submitForApproval,
       });
+
+      if (images.length > 0 && created?.facilityId) {
+        // Persist locally immediately so owner previews work even before /images backend endpoint exists
+        saveFacilityImages(created.facilityId, images);
+        // Best-effort sync to backend facility_images table if endpoint is available
+        for (let i = 0; i < images.length; i += 1) {
+          const img = images[i];
+          if (img.url && !img.url.startsWith('data:')) {
+            try {
+              await managerService.addFacilityImage(created.facilityId, {
+                imageUrl: img.url,
+                isCover: Boolean(img.isCover),
+                displayOrder: i,
+              });
+            } catch {
+              // backend /images controller not yet implemented; local preview already saved
+              break;
+            }
+          }
+        }
+      }
+
       navigate('/manager/facilities');
     } catch (err) {
       setError(err.message || 'Failed to create facility');
@@ -173,6 +198,8 @@ export default function AddFacility() {
             </div>
           )}
         </div>
+
+        <FacilityImageUpload images={images} onChange={setImages} />
 
         <label className="flex items-center gap-2.5 rounded-xl bg-slate-50 p-3.5 text-sm text-slate-700">
           <input

@@ -11,6 +11,13 @@ import {
 import { adminService } from '../adminService.js';
 import { formatCurrency } from '../../../utils/formatCurrency.js';
 
+function formatHourLabel(hour) {
+  const h = Number(hour) % 24;
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const display = h % 12 === 0 ? 12 : h % 12;
+  return `${display}:00 ${suffix}`;
+}
+
 export default function Analytics() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -83,11 +90,19 @@ export default function Analytics() {
         <StatsCard
           label="Net Revenue"
           value={formatCurrency(revenue.netRevenue)}
-          subtext={`Avg/booking: ${
-            bookings.totalBookings > 0
-              ? formatCurrency((Number(revenue.netRevenue) || 0) / bookings.totalBookings)
-              : '₹0'
-          }`}
+          subtext={
+            Number(revenue.pendingRefunds || 0) > 0
+              ? `${formatCurrency(revenue.pendingRefunds)} pending refund · Avg: ${
+                  bookings.totalBookings > 0
+                    ? formatCurrency((Number(revenue.netRevenue) || 0) / bookings.totalBookings)
+                    : '₹0'
+                }`
+              : `Avg/booking: ${
+                  bookings.totalBookings > 0
+                    ? formatCurrency((Number(revenue.netRevenue) || 0) / bookings.totalBookings)
+                    : '₹0'
+                }`
+          }
           icon="📈"
           accent="amber"
         />
@@ -136,43 +151,58 @@ export default function Analytics() {
         </div>
       </div>
 
-      <div className="surface-card mt-6 overflow-hidden">
-        <div className="border-b border-slate-100 px-6 py-5">
-          <h2 className="text-base font-bold text-slate-900">Top Performing Facilities</h2>
-          <p className="text-xs text-slate-500">Top 5 approved venues ranked by booking volume and revenue</p>
+      <div className="mt-6 grid gap-5 xl:grid-cols-12">
+        <div className="surface-card p-6 xl:col-span-6">
+          <h2 className="text-base font-bold text-slate-900">Peak Booking Hours</h2>
+          <p className="mb-4 text-xs text-slate-500">Most requested court start times across the platform</p>
+          <HorizontalBarList
+            items={(data?.peakHours || []).map((p) => ({
+              label: formatHourLabel(p.hour),
+              value: Number(p.bookings || 0),
+              meta: `${p.bookings} bookings`,
+            }))}
+            emptyLabel="No peak hour activity recorded yet."
+          />
         </div>
-        {(data?.topFacilities || []).length === 0 ? (
-          <p className="p-8 text-center text-sm text-slate-400">No approved facilities with activity yet.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-6 py-3.5">Rank</th>
-                  <th className="px-4 py-3.5">Facility</th>
-                  <th className="px-4 py-3.5">City</th>
-                  <th className="px-4 py-3.5 text-right">Bookings</th>
-                  <th className="px-6 py-3.5 text-right">Revenue</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {(data?.topFacilities || []).map((f, idx) => (
-                  <tr key={f.facilityId} className="hover:bg-slate-50/70">
-                    <td className="px-6 py-3.5 font-bold text-slate-400 tabular-nums">#{idx + 1}</td>
-                    <td className="px-4 py-3.5 font-semibold text-slate-900">{f.facilityName}</td>
-                    <td className="px-4 py-3.5 text-xs text-slate-500">{f.city}</td>
-                    <td className="px-4 py-3.5 text-right font-semibold text-slate-800 tabular-nums">
-                      {f.bookings}
-                    </td>
-                    <td className="px-6 py-3.5 text-right font-bold text-brand-700 tabular-nums">
-                      {formatCurrency(f.revenue)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+
+        <div className="surface-card overflow-hidden xl:col-span-6">
+          <div className="border-b border-slate-100 px-6 py-5">
+            <h2 className="text-base font-bold text-slate-900">Top Performing Facilities</h2>
+            <p className="text-xs text-slate-500">Top 5 approved venues ranked by booking volume and revenue</p>
           </div>
-        )}
+          {(data?.topFacilities || []).length === 0 ? (
+            <p className="p-8 text-center text-sm text-slate-400">No approved facilities with activity yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[480px] text-left text-sm">
+                <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-6 py-3.5">Rank</th>
+                    <th className="px-4 py-3.5">Facility</th>
+                    <th className="px-4 py-3.5">City</th>
+                    <th className="px-4 py-3.5 text-right">Bookings</th>
+                    <th className="px-6 py-3.5 text-right">Revenue</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(data?.topFacilities || []).map((f, idx) => (
+                    <tr key={f.facilityId} className="hover:bg-slate-50/70">
+                      <td className="px-6 py-3.5 font-bold text-slate-400 tabular-nums">#{idx + 1}</td>
+                      <td className="px-4 py-3.5 font-semibold text-slate-900">{f.facilityName}</td>
+                      <td className="px-4 py-3.5 text-xs text-slate-500">{f.city}</td>
+                      <td className="px-4 py-3.5 text-right font-semibold text-slate-800 tabular-nums">
+                        {f.bookings}
+                      </td>
+                      <td className="px-6 py-3.5 text-right font-bold text-brand-700 tabular-nums">
+                        {formatCurrency(f.revenue)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       </div>
     </PageShell>
   );

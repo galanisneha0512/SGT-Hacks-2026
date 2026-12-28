@@ -4,9 +4,11 @@ import PageShell from '../../../components/common/PageShell.jsx';
 import Input from '../../../components/common/Input.jsx';
 import Button from '../../../components/common/Button.jsx';
 import Loader from '../../../components/common/Loader.jsx';
+import FacilityImageUpload from '../components/FacilityImageUpload.jsx';
 import { useAuth } from '../../../hooks/useAuth.js';
 import { managerService } from '../managerService.js';
 import { facilityService } from '../../facilities/facilityService.js';
+import { getFacilityImages, saveFacilityImages } from '../../../utils/clientStore.js';
 
 export default function EditFacility() {
   const { facilityId } = useParams();
@@ -14,6 +16,7 @@ export default function EditFacility() {
   const navigate = useNavigate();
 
   const [sports, setSports] = useState([]);
+  const [images, setImages] = useState([]);
   const [form, setForm] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -46,6 +49,24 @@ export default function EditFacility() {
             sportIds: (target.sports || []).map((s) => s.sportId),
             approvalStatus: target.approvalStatus,
           });
+          try {
+            const remoteImages = await managerService.facilityImages(facilityId);
+            if (active) {
+              setImages(
+                Array.isArray(remoteImages) && remoteImages.length > 0
+                  ? remoteImages.map((img, idx) => ({
+                      id: img.imageId ?? `remote-${idx}`,
+                      url: img.imageUrl,
+                      name: `Photo ${idx + 1}`,
+                      isCover: Boolean(img.isCover),
+                      displayOrder: img.displayOrder ?? idx,
+                    }))
+                  : getFacilityImages(facilityId)
+              );
+            }
+          } catch {
+            if (active) setImages(getFacilityImages(facilityId));
+          }
         }
       } catch (err) {
         if (active) setError(err.message || 'Failed to load facility');
@@ -88,6 +109,7 @@ export default function EditFacility() {
         contactPhone: form.contactPhone.trim() || null,
         sportIds: form.sportIds,
       });
+      saveFacilityImages(facilityId, images);
       navigate('/manager/facilities');
     } catch (err) {
       setError(err.message || 'Failed to update facility');
@@ -194,6 +216,8 @@ export default function EditFacility() {
               })}
             </div>
           </div>
+
+          <FacilityImageUpload images={images} onChange={setImages} />
 
           {error && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">

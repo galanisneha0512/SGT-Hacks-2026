@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth.js';
+import { facilityService } from '../../features/facilities/facilityService.js';
+import { notificationService } from '../../services/notificationService.js';
 import { ROLE_LABEL } from '../../utils/constants.js';
 import {
   CITIES,
@@ -29,6 +31,7 @@ export default function Navbar({ unreadCount = 0 }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
+  const [liveVenues, setLiveVenues] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
 
@@ -36,6 +39,7 @@ export default function Navbar({ unreadCount = 0 }) {
   const [theme, setTheme] = useState(() => getThemeMode());
   const [cityMenu, setCityMenu] = useState(false);
   const [bellMenu, setBellMenu] = useState(false);
+  const [recentNotifications, setRecentNotifications] = useState([]);
   const [profileMenu, setProfileMenu] = useState(false);
 
   const searchRef = useRef(null);
@@ -43,6 +47,22 @@ export default function Navbar({ unreadCount = 0 }) {
   const cityRef = useRef(null);
   const bellRef = useRef(null);
   const profileRef = useRef(null);
+
+  useEffect(() => {
+    if (!bellMenu || !user) return;
+    let active = true;
+    notificationService
+      .my({ page: 0, size: 3 })
+      .then((res) => {
+        if (active) setRecentNotifications(res?.items || []);
+      })
+      .catch(() => {
+        if (active) setRecentNotifications([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [bellMenu, user]);
 
   useEffect(() => {
     const syncCity = (e) => setCity(e.detail || getSelectedCity());
@@ -85,19 +105,45 @@ export default function Navbar({ unreadCount = 0 }) {
     return () => document.removeEventListener('mousedown', onOutside);
   }, []);
 
+  useEffect(() => {
+    const q = query.trim();
+    if (!searchOpen) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      facilityService
+        .list({ query: q || undefined, size: 4 })
+        .then((res) => {
+          if (active) setLiveVenues(res?.items || []);
+        })
+        .catch(() => {
+          if (active) setLiveVenues(null);
+        });
+    }, 220);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [query, searchOpen]);
+
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const venuePool =
+      liveVenues && liveVenues.length > 0 ? liveVenues : SAMPLE_SHOWCASE_VENUES;
     if (!q) {
       return {
-        venues: SAMPLE_SHOWCASE_VENUES.slice(0, 3),
+        venues: venuePool.slice(0, 3),
         sports: SPORTS_CATALOG.slice(0, 4),
         matches: [],
       };
     }
-    const venues = SAMPLE_SHOWCASE_VENUES.filter((v) =>
-      `${v.facilityName} ${v.city} ${v.address} ${(v.sports || []).map((s) => s.sportName).join(' ')}`
-        .toLowerCase()
-        .includes(q)
+    const venues = (
+      liveVenues && liveVenues.length > 0
+        ? liveVenues
+        : SAMPLE_SHOWCASE_VENUES.filter((v) =>
+            `${v.facilityName} ${v.city} ${v.address} ${(v.sports || []).map((s) => s.sportName).join(' ')}`
+              .toLowerCase()
+              .includes(q)
+          )
     ).slice(0, 4);
 
     const sports = SPORTS_CATALOG.filter((s) =>
@@ -109,7 +155,7 @@ export default function Navbar({ unreadCount = 0 }) {
     ).slice(0, 2);
 
     return { venues, sports, matches };
-  }, [query]);
+  }, [query, liveVenues]);
 
   const flatLinks = useMemo(() => {
     const items = [];
@@ -272,7 +318,8 @@ export default function Navbar({ unreadCount = 0 }) {
                             </p>
                           </div>
                           <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#18422f]">
-                            <IconStar className="h-3 w-3" /> {v.rating}
+                            <IconStar className="h-3 w-3" />{' '}
+                            {v.averageRating > 0 ? Number(v.averageRating).toFixed(1) : v.rating || '—'}
                           </span>
                         </button>
                       ))}
@@ -441,14 +488,32 @@ export default function Navbar({ unreadCount = 0 }) {
                   </Link>
                 </div>
                 <div className="space-y-2">
-                  <div className="rounded-xl bg-[#f7faf8] p-3 text-xs">
-                    <p className="font-bold text-[#111814]">Booking confirmed · Bandra</p>
-                    <p className="mt-0.5 text-[#66716b]">Court 1 · Paid via UPI (₹550)</p>
-                  </div>
-                  <div className="rounded-xl bg-[#eaf3ed] p-3 text-xs">
-                    <p className="font-bold text-[#18422f]">Use code PLAY10</p>
-                    <p className="mt-0.5 text-[#4c5751]">Get 10% off your next {city} slot.</p>
-                  </div>
+                  {recentNotifications.length > 0 ? (
+                    recentNotifications.map((n) => (
+                      <Link
+                        key={n.notificationId}
+                        to="/user/notifications"
+                        onClick={() => setBellMenu(false)}
+                        className={`block rounded-xl p-3 text-xs transition ${
+                          n.read ? 'bg-[#f7faf8]' : 'bg-[#eaf3ed]'
+                        }`}
+                      >
+                        <p className="font-bold text-[#111814]">{n.title}</p>
+                        {n.message && <p className="mt-0.5 line-clamp-2 text-[#66716b]">{n.message}</p>}
+                      </Link>
+                    ))
+                  ) : (
+                    <>
+                      <div className="rounded-xl bg-[#f7faf8] p-3 text-xs">
+                        <p className="font-bold text-[#111814]">Booking confirmed · Bandra</p>
+                        <p className="mt-0.5 text-[#66716b]">Court 1 · Paid via UPI (₹550)</p>
+                      </div>
+                      <div className="rounded-xl bg-[#eaf3ed] p-3 text-xs">
+                        <p className="font-bold text-[#18422f]">Use code PLAY10</p>
+                        <p className="mt-0.5 text-[#4c5751]">Get 10% off your next {city} slot.</p>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             )}

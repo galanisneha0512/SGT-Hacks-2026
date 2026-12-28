@@ -11,6 +11,7 @@ import {
 } from '../../../components/common/Icons.jsx';
 import { useAuth } from '../../../hooks/useAuth.js';
 import { bookingService } from '../../../services/bookingService.js';
+import { matchService } from '../../../services/matchService.js';
 import { facilityService } from '../../facilities/facilityService.js';
 import {
   SAMPLE_MATCHES,
@@ -30,6 +31,7 @@ function todayIso() {
 export default function UserDashboard() {
   const { user } = useAuth();
   const [venues, setVenues] = useState([]);
+  const [matches, setMatches] = useState(SAMPLE_MATCHES.slice(0, 2));
   const [bookings, setBookings] = useState(() => getDemoBookings());
   const [selectedDate, setSelectedDate] = useState(() => todayIso());
   const [city, setCity] = useState(() => getSelectedCity());
@@ -57,6 +59,28 @@ export default function UserDashboard() {
       })
       .catch(() => {
         if (active) setVenues([]);
+      });
+    matchService
+      .list({ page: 0, size: 2 })
+      .then((res) => {
+        if (!active) return;
+        const live = (res?.items || []).map((item) => {
+          const m = item?.match || item;
+          return {
+            id: m.matchId,
+            sport: m.sportName || 'Sport',
+            title: m.title,
+            venue: m.facilityName || 'Venue',
+            dateLabel: m.startTime ? `${formatDate(m.startTime)} · ${formatTime(m.startTime)}` : 'Upcoming',
+            joined: m.joinedPlayers ?? 1,
+            maxPlayers: m.maxPlayers ?? 4,
+            pricePerPlayer: Math.round(Number(item?.estimatedSplitCostPerPlayer ?? m.entryFee ?? 0)),
+          };
+        });
+        setMatches(live.length > 0 ? live : SAMPLE_MATCHES.slice(0, 2));
+      })
+      .catch(() => {
+        if (active) setMatches(SAMPLE_MATCHES.slice(0, 2));
       });
     if (user) {
       bookingService
@@ -454,8 +478,8 @@ export default function UserDashboard() {
               <h3 className="text-sm font-bold text-[#111814]">Community matches</h3>
             </div>
             <div className="space-y-4">
-              {SAMPLE_MATCHES.slice(0, 2).map((m) => {
-                const pct = Math.round((m.joined / m.maxPlayers) * 100);
+              {matches.slice(0, 2).map((m) => {
+                const pct = Math.round((m.joined / Math.max(m.maxPlayers, 1)) * 100);
                 return (
                   <Link
                     key={m.id}

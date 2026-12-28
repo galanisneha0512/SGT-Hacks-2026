@@ -15,6 +15,7 @@ export default function ManagerDashboard() {
   const { user } = useAuth();
   const [facilities, setFacilities] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -25,12 +26,14 @@ export default function ManagerDashboard() {
     setLoading(true);
     setError('');
     try {
-      const [facList, bookingRes] = await Promise.all([
+      const [facList, bookingRes, ownerAnalytics] = await Promise.all([
         managerService.facilities(userId),
         managerService.bookings({ page: 0, size: 20 }),
+        managerService.analytics().catch(() => null),
       ]);
       setFacilities(facList || []);
       setBookings(bookingRes?.items || []);
+      setAnalytics(ownerAnalytics);
     } catch (err) {
       setError(err.message || 'Failed to load dashboard');
     } finally {
@@ -44,12 +47,24 @@ export default function ManagerDashboard() {
 
   if (loading) return <Loader label="Loading your workspace..." />;
 
-  const approvedCount = facilities.filter((f) => f.approvalStatus === 'APPROVED').length;
-  const pendingCount = facilities.filter((f) => f.approvalStatus === 'PENDING').length;
+  const facStats = analytics?.facilities;
+  const bookStats = analytics?.bookings;
+  const revStats = analytics?.revenue;
+
+  const totalFacilitiesCount = facStats?.totalFacilities ?? facilities.length;
+  const approvedCount = facStats?.approved ?? facilities.filter((f) => f.approvalStatus === 'APPROVED').length;
+  const pendingCount = facStats?.pending ?? facilities.filter((f) => f.approvalStatus === 'PENDING').length;
   const confirmedBookings = bookings.filter(
     (b) => b.bookingStatus === 'CONFIRMED' || b.bookingStatus === 'COMPLETED'
   );
-  const totalRevenue = confirmedBookings.reduce((sum, b) => sum + (Number(b.finalAmount) || 0), 0);
+  const totalBookingsCount = bookStats?.totalBookings ?? bookings.length;
+  const confirmedOrDoneCount = bookStats
+    ? (bookStats.confirmed ?? 0) + (bookStats.completed ?? 0)
+    : confirmedBookings.length;
+  const totalRevenue =
+    revStats?.netRevenue ??
+    confirmedBookings.reduce((sum, b) => sum + (Number(b.finalAmount) || 0), 0);
+  const pendingRefunds = Number(revStats?.pendingRefunds ?? 0);
 
   return (
     <PageShell
@@ -72,22 +87,28 @@ export default function ManagerDashboard() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatsCard
           label="My Facilities"
-          value={facilities.length}
+          value={totalFacilitiesCount}
           subtext={`${approvedCount} approved · ${pendingCount} pending`}
           icon="🏟️"
           accent="emerald"
         />
         <StatsCard
-          label="Recent Bookings"
-          value={bookings.length}
-          subtext={`${confirmedBookings.length} confirmed or completed`}
+          label="Total Bookings"
+          value={totalBookingsCount}
+          subtext={`${confirmedOrDoneCount} confirmed or completed`}
           icon="📅"
           accent="sky"
         />
         <StatsCard
-          label="Confirmed Revenue"
+          label="Net Revenue"
           value={formatCurrency(totalRevenue)}
-          subtext="From recent confirmed bookings"
+          subtext={
+            pendingRefunds > 0
+              ? `${formatCurrency(pendingRefunds)} pending refunds`
+              : revStats
+              ? `${formatCurrency(revStats.totalRefunded)} refunded`
+              : 'From recent confirmed bookings'
+          }
           icon="💰"
           accent="violet"
         />
