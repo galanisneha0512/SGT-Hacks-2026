@@ -1,2 +1,14 @@
 import PageShell from '../../../components/common/PageShell.jsx';
-export default function Myenquiries(){return <PageShell title="My enquiries" subtitle="Manage your QuickCourt experience"><div className="rounded-2xl border border-slate-200 bg-white p-6"><p className="text-slate-600">This section is ready to connect with the QuickCourt REST API.</p><div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-brand-50 p-4"><p className="text-sm text-slate-500">Status</p><p className="mt-1 font-bold text-brand-700">Ready</p></div><div className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">Your activity</p><p className="mt-1 font-bold">View details</p></div><div className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">Next step</p><p className="mt-1 font-bold">Explore QuickCourt</p></div></div></div></PageShell>}
+import EmptyState from '../../../components/common/EmptyState.jsx';
+
+export default function MyEnquiries() {
+  return (
+    <PageShell eyebrow="Support" title="My Enquiries" subtitle="Track questions sent to venue owners.">
+      <EmptyState
+        icon="💬"
+        title="Enquiries coming soon"
+        description="The database schema supports venue enquiries. Once the backend enquiry endpoints are added, your threads will appear here."
+      />
+    </PageShell>
+  );
+}

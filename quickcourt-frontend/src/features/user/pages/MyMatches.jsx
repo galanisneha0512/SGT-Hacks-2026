@@ -1,2 +1,21 @@
+import { Link } from 'react-router-dom';
 import PageShell from '../../../components/common/PageShell.jsx';
-export default function Mymatches(){return <PageShell title="My matches" subtitle="Manage your QuickCourt experience"><div className="rounded-2xl border border-slate-200 bg-white p-6"><p className="text-slate-600">This section is ready to connect with the QuickCourt REST API.</p><div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-brand-50 p-4"><p className="text-sm text-slate-500">Status</p><p className="mt-1 font-bold text-brand-700">Ready</p></div><div className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">Your activity</p><p className="mt-1 font-bold">View details</p></div><div className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">Next step</p><p className="mt-1 font-bold">Explore QuickCourt</p></div></div></div></PageShell>}
+import EmptyState from '../../../components/common/EmptyState.jsx';
+import Button from '../../../components/common/Button.jsx';
+
+export default function MyMatches() {
+  return (
+    <PageShell eyebrow="Community" title="My Matches" subtitle="Matches you've hosted or joined.">
+      <EmptyState
+        icon="🎯"
+        title="No matches yet"
+        description="Community match hosting will appear here once the matches REST API is added."
+        action={
+          <Link to="/user/bookings">
+            <Button variant="secondary">View My Bookings</Button>
+          </Link>
+        }
+      />
+    </PageShell>
+  );
+}

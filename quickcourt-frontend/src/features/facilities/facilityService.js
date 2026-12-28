@@ -1,17 +1,13 @@
-import { apiRequest } from "../../services/api.js";
-
-function toQueryString(params = {}) {
-  const clean = new URLSearchParams();
-  Object.entries(params).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && String(value).trim() !== "") {
-      clean.set(key, String(value).trim());
-    }
-  });
-  const qs = clean.toString();
-  return qs ? `?${qs}` : "";
-}
+import { apiRequest } from '../../services/api.js';
+import { buildQuery } from '../../utils/constants.js';
 
 export const facilityService = {
-  list: (params) => apiRequest(`/facilities${toQueryString(params)}`),
+  list: (params) => apiRequest(`/facilities${buildQuery(params)}`),
   get: (facilityId) => apiRequest(`/facilities/${facilityId}`),
+  sports: () => apiRequest('/sports'),
+  courts: (facilityId) => apiRequest(`/facilities/${facilityId}/courts`),
+  court: (courtId) => apiRequest(`/courts/${courtId}`),
+  courtHours: (courtId) => apiRequest(`/courts/${courtId}/hours`),
+  availability: (courtId, date) =>
+    apiRequest(`/courts/${courtId}/availability${buildQuery({ date })}`),
 };

@@ -1,38 +1,44 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import PageShell from "../../../components/common/PageShell.jsx";
-import Input from "../../../components/common/Input.jsx";
-import Button from "../../../components/common/Button.jsx";
-import { useAuth } from "../../../hooks/useAuth.js";
-import { managerService } from "../managerService.js";
-
-// Matches your seeded MySQL sports table IDs
-const SPORT_OPTIONS = [
-  { sportId: 1, sportName: "Badminton" },
-  { sportId: 2, sportName: "Football Turf" },
-  { sportId: 3, sportName: "Box Cricket" },
-  { sportId: 4, sportName: "Table Tennis" },
-  { sportId: 5, sportName: "Pickleball" },
-];
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import PageShell from '../../../components/common/PageShell.jsx';
+import Input from '../../../components/common/Input.jsx';
+import Button from '../../../components/common/Button.jsx';
+import { useAuth } from '../../../hooks/useAuth.js';
+import { managerService } from '../managerService.js';
+import { facilityService } from '../../facilities/facilityService.js';
 
 export default function AddFacility() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const ownerId = user?.userId || 2; // TODO: remove fallback once login/JWT is wired
 
+  const [sports, setSports] = useState([]);
   const [form, setForm] = useState({
-    facilityName: "",
-    description: "",
-    address: "",
-    city: "",
-    state: "",
-    pincode: "",
-    contactPhone: "",
-    sportIds: [1],
+    facilityName: '',
+    description: '',
+    address: '',
+    city: '',
+    state: '',
+    pincode: '',
+    contactPhone: '',
+    sportIds: [],
     submitForApproval: true,
   });
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    facilityService
+      .sports()
+      .then((list) => {
+        setSports(list || []);
+        if (list?.length > 0) {
+          setForm((prev) =>
+            prev.sportIds.length === 0 ? { ...prev, sportIds: [list[0].sportId] } : prev
+          );
+        }
+      })
+      .catch(() => setSports([]));
+  }, []);
 
   function toggleSport(sportId) {
     setForm((prev) => ({
@@ -45,16 +51,16 @@ export default function AddFacility() {
 
   async function submit(e) {
     e.preventDefault();
-    setError("");
+    setError('');
     if (form.sportIds.length === 0) {
-      setError("Select at least one sport");
+      setError('Select at least one sport.');
       return;
     }
 
     setSaving(true);
     try {
       await managerService.createFacility({
-        ownerId,
+        ownerId: user.userId,
         facilityName: form.facilityName.trim(),
         description: form.description.trim() || null,
         address: form.address.trim(),
@@ -65,9 +71,9 @@ export default function AddFacility() {
         sportIds: form.sportIds,
         submitForApproval: form.submitForApproval,
       });
-      navigate("/manager/facilities");
+      navigate('/manager/facilities');
     } catch (err) {
-      setError(err.message || "Failed to create facility");
+      setError(err.message || 'Failed to create facility');
     } finally {
       setSaving(false);
     }
@@ -75,34 +81,37 @@ export default function AddFacility() {
 
   return (
     <PageShell
+      eyebrow="Venue Management"
       title="Add Facility"
-      subtitle="Submit a venue for admin approval"
+      subtitle="Submit a new sports venue for admin approval."
+      actions={
+        <Link to="/manager/facilities">
+          <Button variant="secondary">← Back</Button>
+        </Link>
+      }
     >
-      <form
-        onSubmit={submit}
-        className="max-w-2xl space-y-4 rounded-2xl border border-slate-200 bg-white p-6"
-      >
+      <form onSubmit={submit} className="surface-card max-w-2xl space-y-5 p-6">
         <Input
           label="Facility name"
           required
           maxLength={150}
+          placeholder="e.g. Ace Arena Badminton Club"
           value={form.facilityName}
           onChange={(e) => setForm({ ...form, facilityName: e.target.value })}
         />
         <label className="block space-y-1.5">
-          <span className="text-sm font-medium text-slate-700">
-            Description
-          </span>
+          <span className="text-sm font-medium text-slate-700">Description</span>
           <textarea
             rows={3}
             maxLength={2000}
-            className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 outline-none focus:border-brand-500"
+            placeholder="Highlight parking, changing rooms, lighting, flooring, etc."
+            className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
             value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })}
           />
         </label>
         <Input
-          label="Address"
+          label="Street address"
           required
           maxLength={255}
           value={form.address}
@@ -138,44 +147,57 @@ export default function AddFacility() {
         />
 
         <div>
-          <span className="text-sm font-medium text-slate-700">Sports</span>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {SPORT_OPTIONS.map((sport) => {
-              const selected = form.sportIds.includes(sport.sportId);
-              return (
-                <button
-                  type="button"
-                  key={sport.sportId}
-                  onClick={() => toggleSport(sport.sportId)}
-                  className={`rounded-full border px-3 py-1.5 text-sm ${
-                    selected
-                      ? "border-brand-600 bg-brand-50 text-brand-700 font-semibold"
-                      : "border-slate-200 text-slate-600"
-                  }`}
-                >
-                  {sport.sportName}
-                </button>
-              );
-            })}
-          </div>
+          <span className="text-sm font-medium text-slate-700">Sports offered</span>
+          {sports.length === 0 ? (
+            <p className="mt-2 text-xs text-slate-400">Loading sports catalog...</p>
+          ) : (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {sports.map((sport) => {
+                const selected = form.sportIds.includes(sport.sportId);
+                return (
+                  <button
+                    type="button"
+                    key={sport.sportId}
+                    onClick={() => toggleSport(sport.sportId)}
+                    className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                      selected
+                        ? 'border-brand-600 bg-brand-50 text-brand-700'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {selected ? '✓ ' : ''}
+                    {sport.sportName}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        <label className="flex items-center gap-2 text-sm text-slate-700">
+        <label className="flex items-center gap-2.5 rounded-xl bg-slate-50 p-3.5 text-sm text-slate-700">
           <input
             type="checkbox"
             checked={form.submitForApproval}
-            onChange={(e) =>
-              setForm({ ...form, submitForApproval: e.target.checked })
-            }
+            onChange={(e) => setForm({ ...form, submitForApproval: e.target.checked })}
+            className="h-4 w-4 accent-brand-600"
           />
           Submit immediately for admin approval (unchecked saves as Draft)
         </label>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
+            {error}
+          </div>
+        )}
 
-        <Button type="submit" disabled={saving}>
-          {saving ? "Saving..." : "Create Facility"}
-        </Button>
+        <div className="flex justify-end gap-2.5 border-t border-slate-100 pt-4">
+          <Link to="/manager/facilities">
+            <Button variant="secondary">Cancel</Button>
+          </Link>
+          <Button type="submit" disabled={saving}>
+            {saving ? 'Saving...' : 'Create Facility'}
+          </Button>
+        </div>
       </form>
     </PageShell>
   );

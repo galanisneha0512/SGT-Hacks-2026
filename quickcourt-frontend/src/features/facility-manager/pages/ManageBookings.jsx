@@ -1,2 +1,145 @@
+import { useCallback, useEffect, useState } from 'react';
 import PageShell from '../../../components/common/PageShell.jsx';
-export default function ManageBookings(){return <PageShell title="Manage Bookings" subtitle="Facility manager workspace"><div className="rounded-2xl border border-slate-200 bg-white p-6"><p className="text-slate-600">This section is ready to connect with the QuickCourt REST API.</p><div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-brand-50 p-4"><p className="text-sm text-slate-500">Status</p><p className="mt-1 font-bold text-brand-700">Ready</p></div><div className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">Your activity</p><p className="mt-1 font-bold">View details</p></div><div className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">Next step</p><p className="mt-1 font-bold">Explore QuickCourt</p></div></div></div></PageShell>}
+import BookingCard from '../../../components/cards/BookingCard.jsx';
+import Button from '../../../components/common/Button.jsx';
+import Loader from '../../../components/common/Loader.jsx';
+import Pagination from '../../../components/common/Pagination.jsx';
+import EmptyState from '../../../components/common/EmptyState.jsx';
+import { useAuth } from '../../../hooks/useAuth.js';
+import { managerService } from '../managerService.js';
+import { bookingService } from '../../../services/bookingService.js';
+
+export default function ManageBookings() {
+  const { user } = useAuth();
+  const [facilities, setFacilities] = useState([]);
+  const [facilityId, setFacilityId] = useState('');
+  const [status, setStatus] = useState('');
+  const [page, setPage] = useState(0);
+  const [data, setData] = useState({ items: [], totalPages: 0, totalItems: 0 });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!user?.userId) return;
+    managerService
+      .facilities(user.userId)
+      .then((list) => setFacilities(list || []))
+      .catch(() => setFacilities([]));
+  }, [user?.userId]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await managerService.bookings({ facilityId, status, page, size: 10 });
+      setData(res || { items: [], totalPages: 0, totalItems: 0 });
+    } catch (err) {
+      setError(err.message || 'Failed to load bookings');
+    } finally {
+      setLoading(false);
+    }
+  }, [facilityId, status, page]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function cancelBooking(bookingId) {
+    setError('');
+    try {
+      await bookingService.cancel(bookingId, 'Cancelled by facility owner');
+      await load();
+    } catch (err) {
+      setError(err.message || 'Failed to cancel booking');
+    }
+  }
+
+  return (
+    <PageShell
+      wide
+      eyebrow="Owner Workspace"
+      title="Venue Bookings"
+      subtitle="View all player reservations across your sports facilities."
+      actions={
+        <Button variant="secondary" onClick={load}>
+          ↻ Refresh
+        </Button>
+      }
+    >
+      <div className="surface-card mb-5 flex flex-wrap items-center gap-3 p-4">
+        <select
+          value={facilityId}
+          onChange={(e) => {
+            setPage(0);
+            setFacilityId(e.target.value);
+          }}
+          className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-brand-500"
+        >
+          <option value="">All facilities</option>
+          {facilities.map((f) => (
+            <option key={f.facilityId} value={f.facilityId}>
+              {f.facilityName}
+            </option>
+          ))}
+        </select>
+        <select
+          value={status}
+          onChange={(e) => {
+            setPage(0);
+            setStatus(e.target.value);
+          }}
+          className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-brand-500"
+        >
+          <option value="">All statuses</option>
+          <option value="CONFIRMED">Confirmed</option>
+          <option value="PENDING">Pending</option>
+          <option value="COMPLETED">Completed</option>
+          <option value="CANCELLED">Cancelled</option>
+        </select>
+      </div>
+
+      {error && (
+        <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <Loader label="Loading bookings..." />
+      ) : data.items.length === 0 ? (
+        <EmptyState
+          icon="📅"
+          title="No bookings found"
+          description="Player bookings for your venues will show up here."
+        />
+      ) : (
+        <>
+          <div className="space-y-3">
+            {data.items.map((b) => (
+              <BookingCard
+                key={b.bookingId}
+                booking={b}
+                actions={
+                  (b.bookingStatus === 'PENDING' || b.bookingStatus === 'CONFIRMED') && (
+                    <Button
+                      size="sm"
+                      variant="dangerOutline"
+                      onClick={() => cancelBooking(b.bookingId)}
+                    >
+                      Cancel
+                    </Button>
+                  )
+                }
+              />
+            ))}
+          </div>
+          <Pagination
+            page={page + 1}
+            totalPages={data.totalPages}
+            onChange={(next) => setPage(next - 1)}
+          />
+        </>
+      )}
+    </PageShell>
+  );
+}

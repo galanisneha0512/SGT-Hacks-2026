@@ -1,1 +1,10 @@
-import {apiRequest} from './api.js';export const notificationService={list:()=>apiRequest('/notifications'),get:(id)=>apiRequest('/notifications/'+id),create:(payload)=>apiRequest('/notifications',{method:'POST',body:payload}),update:(id,payload)=>apiRequest('/notifications/'+id,{method:'PUT',body:payload}),remove:(id)=>apiRequest('/notifications/'+id,{method:'DELETE'})};
+import { apiRequest } from './api.js';
+import { buildQuery } from '../utils/constants.js';
+
+export const notificationService = {
+  my: (params) => apiRequest(`/notifications/my${buildQuery(params)}`),
+  unreadCount: () => apiRequest('/notifications/unread-count'),
+  markRead: (notificationId) =>
+    apiRequest(`/notifications/${notificationId}/read`, { method: 'PATCH' }),
+  markAllRead: () => apiRequest('/notifications/read-all', { method: 'PATCH' }),
+};

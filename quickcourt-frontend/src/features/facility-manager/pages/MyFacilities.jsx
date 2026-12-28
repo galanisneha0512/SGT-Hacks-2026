@@ -1,117 +1,152 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import PageShell from "../../../components/common/PageShell.jsx";
-import Badge from "../../../components/common/Badge.jsx";
-import Button from "../../../components/common/Button.jsx";
-import Loader from "../../../components/common/Loader.jsx";
-import { useAuth } from "../../../hooks/useAuth.js";
-import { managerService } from "../managerService.js";
-
-const STATUS_TONE = {
-  APPROVED: "green",
-  PENDING: "amber",
-  DRAFT: "gray",
-  REJECTED: "red",
-  INACTIVE: "gray",
-};
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import PageShell from '../../../components/common/PageShell.jsx';
+import Badge from '../../../components/common/Badge.jsx';
+import Button from '../../../components/common/Button.jsx';
+import Loader from '../../../components/common/Loader.jsx';
+import ConfirmDialog from '../../../components/common/ConfirmDialog.jsx';
+import EmptyState from '../../../components/common/EmptyState.jsx';
+import { useAuth } from '../../../hooks/useAuth.js';
+import { managerService } from '../managerService.js';
+import { FACILITY_STATUS_TONE } from '../../../utils/constants.js';
 
 export default function MyFacilities() {
   const { user } = useAuth();
-  const ownerId = user?.userId || 2; // TODO: remove fallback once login/JWT is wired
-
   const [facilities, setFacilities] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const userId = user?.userId;
 
   const load = useCallback(async () => {
+    if (!userId) return;
     setLoading(true);
-    setError("");
+    setError('');
     try {
-      const res = await managerService.facilities(ownerId);
+      const res = await managerService.facilities(userId);
       setFacilities(res || []);
     } catch (err) {
-      setError(err.message || "Failed to load facilities");
+      setError(err.message || 'Failed to load facilities');
     } finally {
       setLoading(false);
     }
-  }, [ownerId]);
+  }, [userId]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  async function handleDelete(facilityId) {
+  async function confirmDelete() {
+    if (!deleteTarget || !user?.userId) return;
+    setDeleting(true);
+    setError('');
     try {
-      await managerService.deleteFacility(facilityId, ownerId);
+      await managerService.deleteFacility(deleteTarget.facilityId, user.userId);
+      setDeleteTarget(null);
       await load();
     } catch (err) {
-      setError(err.message || "Failed to delete facility");
+      setError(err.message || 'Failed to delete facility');
+    } finally {
+      setDeleting(false);
     }
   }
 
   return (
-    <PageShell title="My Facilities" subtitle="Facility manager workspace">
-      <div className="mb-4 flex justify-end">
-        <Link
-          to="/manager/facilities/new"
-          className="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white"
-        >
-          + Add Facility
+    <PageShell
+      wide
+      eyebrow="Venue Management"
+      title="My Facilities"
+      subtitle="Submit venues, update details, and manage courts."
+      actions={
+        <Link to="/manager/facilities/new">
+          <Button>+ Add Facility</Button>
         </Link>
-      </div>
-
-      {loading && <Loader label="Loading your facilities..." />}
-      {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
-
-      {!loading && facilities.length === 0 && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-slate-500">
-          No facilities submitted yet.
+      }
+    >
+      {error && (
+        <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {error}
         </div>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {facilities.map((facility) => (
-          <div
-            key={facility.facilityId}
-            className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="font-bold">{facility.facilityName}</h3>
-                <p className="text-sm text-slate-500">
-                  {facility.city}, {facility.state}
-                </p>
+      {loading ? (
+        <Loader label="Loading your facilities..." />
+      ) : facilities.length === 0 ? (
+        <EmptyState
+          icon="🏟️"
+          title="No facilities submitted yet"
+          description="Add your first sports venue and submit it for admin approval."
+          action={
+            <Link to="/manager/facilities/new">
+              <Button>+ Add Facility</Button>
+            </Link>
+          }
+        />
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {facilities.map((facility) => (
+            <div key={facility.facilityId} className="surface-card flex flex-col justify-between p-5">
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">{facility.facilityName}</h3>
+                    <p className="text-xs text-slate-500">
+                      {[facility.address, facility.city, facility.state].filter(Boolean).join(', ')}
+                    </p>
+                  </div>
+                  <Badge tone={FACILITY_STATUS_TONE[facility.approvalStatus] || 'gray'} dot>
+                    {facility.approvalStatus}
+                  </Badge>
+                </div>
+
+                {facility.rejectionReason && (
+                  <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+                    <strong>Rejected:</strong> {facility.rejectionReason} (Editing resubmits for review.)
+                  </p>
+                )}
+
+                <div className="flex flex-wrap gap-1.5">
+                  {(facility.sports || []).map((s) => (
+                    <Badge key={s.sportId} tone="blue">
+                      {s.sportName}
+                    </Badge>
+                  ))}
+                </div>
               </div>
-              <Badge tone={STATUS_TONE[facility.approvalStatus] || "gray"}>
-                {facility.approvalStatus}
-              </Badge>
-            </div>
 
-            {facility.rejectionReason && (
-              <p className="rounded-lg bg-red-50 p-2.5 text-xs text-red-700">
-                Rejected: {facility.rejectionReason}
-              </p>
-            )}
-
-            <div className="flex flex-wrap gap-1.5">
-              {(facility.sports || []).map((s) => (
-                <Badge key={s.sportId} tone="blue">
-                  {s.sportName}
-                </Badge>
-              ))}
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+                <div className="flex gap-2">
+                  <Link to={`/manager/facilities/${facility.facilityId}/edit`}>
+                    <Button size="sm" variant="secondary">
+                      Edit
+                    </Button>
+                  </Link>
+                  <Link to={`/manager/courts?facilityId=${facility.facilityId}`}>
+                    <Button size="sm" variant="ghost">
+                      Courts
+                    </Button>
+                  </Link>
+                </div>
+                <Button size="sm" variant="dangerOutline" onClick={() => setDeleteTarget(facility)}>
+                  Delete
+                </Button>
+              </div>
             </div>
+          ))}
+        </div>
+      )}
 
-            <div className="flex gap-2 pt-2">
-              <Button
-                variant="danger"
-                onClick={() => handleDelete(facility.facilityId)}
-              >
-                Delete
-              </Button>
-            </div>
-          </div>
-        ))}
-      </div>
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete facility?"
+        message={`This will deactivate "${deleteTarget?.facilityName}" and hide it from players.`}
+        confirmLabel="Delete"
+        busy={deleting}
+        onConfirm={confirmDelete}
+        onClose={() => setDeleteTarget(null)}
+      />
     </PageShell>
   );
 }

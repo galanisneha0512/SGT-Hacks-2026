@@ -1,19 +1,27 @@
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth.js';
-
-// TODO: Set to false once backend /api/auth/login and JWT/RBAC are implemented
-const DEV_BYPASS_AUTH = true;
+import Loader from '../components/common/Loader.jsx';
 
 export default function ProtectedRoute({ roles }) {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  const location = useLocation();
 
-  if (DEV_BYPASS_AUTH) {
-    return <Outlet />;
+  if (loading) {
+    return (
+      <div className="min-h-[60vh] grid place-items-center">
+        <Loader label="Checking your session..." />
+      </div>
+    );
   }
 
-  if (!user) return <Navigate to="/login" replace />;
-  if (roles && !roles.includes(String(user.role || 'USER').toUpperCase())) {
+  if (!user) {
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  }
+
+  const userRole = String(user.role || 'PLAYER').toUpperCase();
+  if (roles && roles.length > 0 && !roles.includes(userRole)) {
     return <Navigate to="/redirect" replace />;
   }
+
   return <Outlet />;
 }

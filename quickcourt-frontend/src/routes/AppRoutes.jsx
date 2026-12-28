@@ -11,10 +11,11 @@ import Login from '../features/auth/pages/Login.jsx';
 import Register from '../features/auth/pages/Register.jsx';
 import ForgotPassword from '../features/auth/pages/ForgotPassword.jsx';
 
-// User Pages
+// User / Player Pages
 import UserDashboard from '../features/user/pages/UserDashboard.jsx';
 import ExploreFacilities from '../features/user/pages/ExploreFacilities.jsx';
 import FacilityDetails from '../features/user/pages/FacilityDetails.jsx';
+import BookingCheckout from '../features/user/pages/BookingCheckout.jsx';
 import MyBookings from '../features/user/pages/MyBookings.jsx';
 import FindPlayers from '../features/user/pages/FindPlayers.jsx';
 import CommunityMatches from '../features/user/pages/CommunityMatches.jsx';
@@ -32,7 +33,7 @@ import FacilityApprovals from '../features/admin/pages/FacilityApprovals.jsx';
 import ManagePayments from '../features/admin/pages/ManagePayments.jsx';
 import Analytics from '../features/admin/pages/Analytics.jsx';
 
-// Facility Manager Pages
+// Facility Owner / Manager Pages
 import ManagerDashboard from '../features/facility-manager/pages/ManagerDashboard.jsx';
 import MyFacilities from '../features/facility-manager/pages/MyFacilities.jsx';
 import AddFacility from '../features/facility-manager/pages/AddFacility.jsx';
@@ -55,15 +56,20 @@ export default function AppRoutes() {
       </Route>
 
       <Route path="/redirect" element={<RoleRedirect />} />
-      <Route path="/" element={<Navigate to="/user" replace />} />
+      <Route path="/" element={<Navigate to="/user/explore" replace />} />
 
-      {/* User Routes */}
-      <Route element={<ProtectedRoute roles={['USER']} />}>
+      {/* Public Discovery Routes inside DashboardLayout */}
+      <Route path="/user" element={<DashboardLayout />}>
+        <Route path="explore" element={<ExploreFacilities />} />
+        <Route path="facilities/:facilityId" element={<FacilityDetails />} />
+      </Route>
+
+      {/* Authenticated Player Routes */}
+      <Route element={<ProtectedRoute roles={['PLAYER', 'OWNER', 'ADMIN']} />}>
         <Route path="/user" element={<DashboardLayout />}>
           <Route index element={<UserDashboard />} />
-          <Route path="explore" element={<ExploreFacilities />} />
-          <Route path="facilities/:facilityId" element={<FacilityDetails />} />
           <Route path="bookings" element={<MyBookings />} />
+          <Route path="bookings/:bookingId/checkout" element={<BookingCheckout />} />
           <Route path="players" element={<FindPlayers />} />
           <Route path="community" element={<CommunityMatches />} />
           <Route path="matches" element={<MyMatches />} />
@@ -75,20 +81,20 @@ export default function AppRoutes() {
 
       {/* Admin Routes */}
       <Route element={<ProtectedRoute roles={['ADMIN']} />}>
-        <Route path="/admin" element={<DashboardLayout />}>
+        <Route path="/admin" element={<DashboardLayout section="admin" />}>
           <Route index element={<AdminDashboard />} />
-          <Route path="users" element={<ManageUsers />} />
-          <Route path="facilities" element={<ManageFacilities />} />
           <Route path="approvals" element={<FacilityApprovals />} />
+          <Route path="facilities" element={<ManageFacilities />} />
+          <Route path="users" element={<ManageUsers />} />
           <Route path="bookings" element={<AdminManageBookings />} />
           <Route path="payments" element={<ManagePayments />} />
           <Route path="analytics" element={<Analytics />} />
         </Route>
       </Route>
 
-      {/* Facility Manager Routes */}
-      <Route element={<ProtectedRoute roles={['FACILITY_MANAGER']} />}>
-        <Route path="/manager" element={<DashboardLayout />}>
+      {/* Facility Owner / Manager Routes */}
+      <Route element={<ProtectedRoute roles={['OWNER', 'ADMIN']} />}>
+        <Route path="/manager" element={<DashboardLayout section="manager" />}>
           <Route index element={<ManagerDashboard />} />
           <Route path="facilities" element={<MyFacilities />} />
           <Route path="facilities/new" element={<AddFacility />} />
@@ -103,7 +109,7 @@ export default function AppRoutes() {
       </Route>
 
       {/* Fallback */}
-      <Route path="*" element={<Navigate to="/login" replace />} />
+      <Route path="*" element={<Navigate to="/user/explore" replace />} />
     </Routes>
   );
-} 
+}
