@@ -1,0 +1,29 @@
+package com.quickcourt.dto;
+
+import com.quickcourt.model.Facility;
+import com.quickcourt.model.FacilityStatus;
+import com.quickcourt.model.SportInfo;
+
+import java.util.List;
+
+public record FacilitySummaryResponse(
+        Long facilityId,
+        String facilityName,
+        String city,
+        String state,
+        String address,
+        FacilityStatus approvalStatus,
+        List<SportInfo> sports
+) {
+    public static FacilitySummaryResponse from(Facility f) {
+        return new FacilitySummaryResponse(
+                f.getFacilityId(),
+                f.getFacilityName(),
+                f.getCity(),
+                f.getState(),
+                f.getAddress(),
+                f.getApprovalStatus(),
+                f.getSports()
+        );
+    }
+}

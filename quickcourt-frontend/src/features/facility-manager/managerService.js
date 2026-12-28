@@ -1,1 +1,22 @@
-import {apiRequest} from '../../services/api.js';export const managerService={facilities:()=>apiRequest('/manager/facilities'),createFacility:data=>apiRequest('/manager/facilities',{method:'POST',body:data}),updateFacility:(id,data)=>apiRequest(`/manager/facilities/${id}`,{method:'PUT',body:data}),bookings:()=>apiRequest('/manager/bookings')};
+import { apiRequest } from "../../services/api.js";
+
+export const managerService = {
+  facilities: (ownerId) => apiRequest(`/facilities/owner/${ownerId}`),
+  createFacility: (data) =>
+    apiRequest("/facilities", {
+      method: "POST",
+      body: data,
+    }),
+  updateFacility: (facilityId, data) =>
+    apiRequest(`/facilities/${facilityId}`, {
+      method: "PUT",
+      body: data,
+    }),
+  deleteFacility: (facilityId, ownerId) =>
+    apiRequest(
+      `/facilities/${facilityId}?ownerId=${encodeURIComponent(ownerId)}`,
+      {
+        method: "DELETE",
+      },
+    ),
+};

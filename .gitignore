@@ -1,0 +1,21 @@
+# Environment variables / secrets
+.env
+.env.*
+!.env.example
+
+# Build & Gradle
+.gradle/
+build/
+out/
+
+# IDEs
+.idea/
+*.iws
+*.iml
+*.ipr
+.vscode/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

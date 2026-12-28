@@ -14,6 +14,7 @@ import ForgotPassword from '../features/auth/pages/ForgotPassword.jsx';
 // User Pages
 import UserDashboard from '../features/user/pages/UserDashboard.jsx';
 import ExploreFacilities from '../features/user/pages/ExploreFacilities.jsx';
+import FacilityDetails from '../features/user/pages/FacilityDetails.jsx';
 import MyBookings from '../features/user/pages/MyBookings.jsx';
 import FindPlayers from '../features/user/pages/FindPlayers.jsx';
 import CommunityMatches from '../features/user/pages/CommunityMatches.jsx';
@@ -35,6 +36,7 @@ import Analytics from '../features/admin/pages/Analytics.jsx';
 import ManagerDashboard from '../features/facility-manager/pages/ManagerDashboard.jsx';
 import MyFacilities from '../features/facility-manager/pages/MyFacilities.jsx';
 import AddFacility from '../features/facility-manager/pages/AddFacility.jsx';
+import EditFacility from '../features/facility-manager/pages/EditFacility.jsx';
 import ManageCourts from '../features/facility-manager/pages/ManageCourts.jsx';
 import ManageAvailability from '../features/facility-manager/pages/ManageAvailability.jsx';
 import ManagerManageBookings from '../features/facility-manager/pages/ManageBookings.jsx';
@@ -60,6 +62,7 @@ export default function AppRoutes() {
         <Route path="/user" element={<DashboardLayout />}>
           <Route index element={<UserDashboard />} />
           <Route path="explore" element={<ExploreFacilities />} />
+          <Route path="facilities/:facilityId" element={<FacilityDetails />} />
           <Route path="bookings" element={<MyBookings />} />
           <Route path="players" element={<FindPlayers />} />
           <Route path="community" element={<CommunityMatches />} />
@@ -89,6 +92,7 @@ export default function AppRoutes() {
           <Route index element={<ManagerDashboard />} />
           <Route path="facilities" element={<MyFacilities />} />
           <Route path="facilities/new" element={<AddFacility />} />
+          <Route path="facilities/:facilityId/edit" element={<EditFacility />} />
           <Route path="courts" element={<ManageCourts />} />
           <Route path="availability" element={<ManageAvailability />} />
           <Route path="bookings" element={<ManagerManageBookings />} />
