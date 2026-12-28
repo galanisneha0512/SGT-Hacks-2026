@@ -74,7 +74,7 @@ public class BookingController {
     }
 
     @PatchMapping("/{bookingId}/cancel")
-    public ResponseEntity<BookingResponse> cancelBooking(
+    public ResponseEntity<BookingService.CancelBookingResult> cancelBooking(
             @PathVariable Long bookingId,
             @Valid @RequestBody(required = false) CancelBookingRequest request,
             @AuthenticationPrincipal CustomUserDetails user

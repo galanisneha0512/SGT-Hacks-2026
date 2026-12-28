@@ -67,19 +67,24 @@ public class FacilityService {
             String city,
             String sport,
             Long sportId,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
             int page,
             int size
     ) {
+        if (minPrice != null && maxPrice != null && maxPrice.compareTo(minPrice) < 0) {
+            throw new IllegalArgumentException("maxPrice must be greater than or equal to minPrice");
+        }
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
 
         List<FacilitySummaryResponse> items = facilityRepository
-                .searchApproved(query, city, sport, sportId, safePage, safeSize)
+                .searchApproved(query, city, sport, sportId, minPrice, maxPrice, safePage, safeSize)
                 .stream()
                 .map(FacilitySummaryResponse::from)
                 .toList();
 
-        long totalItems = facilityRepository.countApproved(query, city, sport, sportId);
+        long totalItems = facilityRepository.countApproved(query, city, sport, sportId, minPrice, maxPrice);
         return PagedResponse.of(items, safePage, safeSize, totalItems);
     }
 

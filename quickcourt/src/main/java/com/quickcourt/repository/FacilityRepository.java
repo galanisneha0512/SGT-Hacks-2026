@@ -193,12 +193,14 @@ public class FacilityRepository {
             String city,
             String sport,
             Long sportId,
+            java.math.BigDecimal minPrice,
+            java.math.BigDecimal maxPrice,
             int page,
             int size
     ) {
         StringBuilder sql = new StringBuilder("SELECT f.* FROM facilities f ");
         List<Object> params = new ArrayList<>();
-        appendDiscoveryFilters(sql, params, query, city, sport, sportId);
+        appendDiscoveryFilters(sql, params, query, city, sport, sportId, minPrice, maxPrice);
 
         sql.append("ORDER BY f.created_at DESC, f.facility_id DESC LIMIT ? OFFSET ?");
         params.add(size);
@@ -209,10 +211,17 @@ public class FacilityRepository {
         return results;
     }
 
-    public long countApproved(String query, String city, String sport, Long sportId) {
+    public long countApproved(
+            String query,
+            String city,
+            String sport,
+            Long sportId,
+            java.math.BigDecimal minPrice,
+            java.math.BigDecimal maxPrice
+    ) {
         StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM facilities f ");
         List<Object> params = new ArrayList<>();
-        appendDiscoveryFilters(sql, params, query, city, sport, sportId);
+        appendDiscoveryFilters(sql, params, query, city, sport, sportId, minPrice, maxPrice);
 
         Long count = jdbcTemplate.query(
                 sql.toString(),
@@ -300,7 +309,9 @@ public class FacilityRepository {
             String query,
             String city,
             String sport,
-            Long sportId
+            Long sportId,
+            java.math.BigDecimal minPrice,
+            java.math.BigDecimal maxPrice
     ) {
         sql.append("WHERE f.active_yn = 1 AND f.approval_status = ? ");
         params.add(FacilityStatus.APPROVED.name());
@@ -344,6 +355,25 @@ public class FacilityRepository {
                 )
                 """);
             params.add(sport.trim());
+        }
+
+        if (minPrice != null || maxPrice != null) {
+            sql.append("""
+                AND EXISTS (
+                    SELECT 1
+                    FROM courts c
+                    WHERE c.facility_id = f.facility_id
+                      AND c.active_yn = 1
+                """);
+            if (minPrice != null) {
+                sql.append(" AND c.price_per_slot >= ?");
+                params.add(minPrice);
+            }
+            if (maxPrice != null) {
+                sql.append(" AND c.price_per_slot <= ?");
+                params.add(maxPrice);
+            }
+            sql.append(") ");
         }
     }
 

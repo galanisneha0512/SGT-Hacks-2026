@@ -111,6 +111,19 @@ public class PaymentRepository {
                 .findFirst();
     }
 
+    public int markRefundCompleted(Long paymentId) {
+        String sql = """
+            UPDATE payments
+            SET payment_status = 'REFUNDED',
+                paid_at = NOW()
+            WHERE payment_id = ?
+              AND active_yn = 1
+              AND payment_type = 'REFUND'
+              AND payment_status = 'INITIATED'
+            """;
+        return jdbcTemplate.update(sql, paymentId);
+    }
+
     public List<AdminPaymentResponse> findForAdmin(
             PaymentRecordStatus status,
             PaymentMethod method,

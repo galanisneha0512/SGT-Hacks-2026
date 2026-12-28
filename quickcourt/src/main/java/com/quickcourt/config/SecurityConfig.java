@@ -123,25 +123,28 @@ public class SecurityConfig {
                                 "/api/auth/login",
                                 "/api/auth/logout"
                         ).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/me", "/api/matches/my").authenticated()
 
-                        // Public venue discovery
+                        // Public venue & community discovery
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/sports",
                                 "/api/facilities",
                                 "/api/facilities/{facilityId}",
+                                "/api/facilities/{facilityId}/reviews",
                                 "/api/facilities/{facilityId}/courts",
                                 "/api/courts/{courtId}",
                                 "/api/courts/{courtId}/hours",
-                                "/api/courts/{courtId}/availability"
+                                "/api/courts/{courtId}/availability",
+                                "/api/matches",
+                                "/api/matches/{matchId}"
                         ).permitAll()
 
                         // Admin routes
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
 
                         // Owner/Admin management routes
-                        .requestMatchers(HttpMethod.GET, "/api/facilities/owner/**", "/api/bookings/owner")
+                        .requestMatchers(HttpMethod.GET, "/api/facilities/owner/**", "/api/bookings/owner", "/api/enquiries/owner")
                                 .hasAnyRole("OWNER", "ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/facilities", "/api/facilities/*/courts", "/api/courts/*/blocks")
                                 .hasAnyRole("OWNER", "ADMIN")

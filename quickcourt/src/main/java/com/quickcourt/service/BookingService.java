@@ -22,10 +22,14 @@ import com.quickcourt.repository.CourtBlockRepository;
 import com.quickcourt.repository.CourtHourRepository;
 import com.quickcourt.repository.PaymentRepository;
 import com.quickcourt.security.CustomUserDetails;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -38,7 +42,18 @@ import java.util.UUID;
 @Service
 public class BookingService {
 
+    public record CancelBookingResult(
+            BookingResponse booking,
+            int refundPercentage,
+            BigDecimal refundAmount,
+            String refundStatus,
+            String estimatedRefundWindow,
+            String message
+    ) {}
+
+    private static final Logger log = LoggerFactory.getLogger(BookingService.class);
     private static final int MAX_PAGE_SIZE = 50;
+    private static final int PAYMENT_HOLD_MINUTES = 5;
     private static final DateTimeFormatter REF_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     private final BookingRepository bookingRepository;
@@ -61,6 +76,20 @@ public class BookingService {
         this.notificationService = notificationService;
     }
 
+    /**
+     * Releases unpaid PENDING bookings older than 5 minutes (no sleeping threads)
+     * and marks finished CONFIRMED bookings as COMPLETED so reviews can be submitted.
+     */
+    @Scheduled(fixedRate = 60_000)
+    @Transactional
+    public void runBookingHousekeeping() {
+        int expired = bookingRepository.expireStalePendingBookings(PAYMENT_HOLD_MINUTES);
+        int completed = bookingRepository.completePastConfirmedBookings();
+        if (expired > 0 || completed > 0) {
+            log.debug("Booking housekeeping: expired={}, completed={}", expired, completed);
+        }
+    }
+
     @Transactional
     public BookingResponse createBooking(CreateBookingRequest request, CustomUserDetails user) {
         LocalDateTime startTime = request.getStartTime();
@@ -76,7 +105,7 @@ public class BookingService {
             throw new IllegalArgumentException("Booking must start and end on the same date");
         }
 
-        // Row-level lock on the court serializes concurrent bookings for the same court
+        // Short-lived InnoDB row lock (milliseconds) serializes concurrent booking checks
         LockedCourtInfo court = bookingRepository.lockCourtForBooking(request.getCourtId())
                 .orElseThrow(() -> new ResourceNotFoundException("Court not found with ID: " + request.getCourtId()));
 
@@ -121,13 +150,15 @@ public class BookingService {
         if (courtBlockRepository.existsOverlap(court.courtId(), startTime, endTime)) {
             throw new ConflictException("Selected slot overlaps with a maintenance block");
         }
-        if (bookingRepository.hasOverlappingBooking(court.courtId(), startTime, endTime)) {
+        // Only CONFIRMED/COMPLETED bookings block others; unpaid PENDING stays visible until paid.
+        // PaymentService re-checks under the court row lock so the first payer always wins.
+        if (bookingRepository.hasOverlappingConfirmedBooking(court.courtId(), startTime, endTime, null)) {
             throw new ConflictException("Selected slot is already booked");
         }
 
         long slotCount = totalMinutes / slotDuration;
         BigDecimal baseAmount = court.pricePerSlot().multiply(BigDecimal.valueOf(slotCount));
-        BigDecimal discountAmount = BigDecimal.ZERO.setScale(2);
+        BigDecimal discountAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         BigDecimal finalAmount = baseAmount.subtract(discountAmount);
 
         Booking booking = new Booking();
@@ -147,9 +178,9 @@ public class BookingService {
 
         notificationService.notify(
                 user.getUserId(),
-                "Booking Created",
+                "Complete Payment Within " + PAYMENT_HOLD_MINUTES + " Minutes",
                 "Booking " + booking.getBookingReference() + " for " + court.courtName()
-                        + " is pending payment confirmation.",
+                        + " is pending payment. The slot stays open to others until payment succeeds.",
                 "BOOKING",
                 bookingId
         );
@@ -224,8 +255,15 @@ public class BookingService {
         return PagedResponse.of(items, safePage, safeSize, totalItems);
     }
 
+    /**
+     * Realistic tiered cancellation & asynchronous refund policy:
+     * - Cancelled by Owner/Admin -> 100% refund initiated (24-48 hours)
+     * - Player cancels >= 24h before slot -> 100% refund initiated (24-48 hours)
+     * - Player cancels 6-24h before slot  -> 70% refund initiated (24-48 hours)
+     * - Player cancels < 6h before slot   -> 0% refund (slot released)
+     */
     @Transactional
-    public BookingResponse cancelBooking(
+    public CancelBookingResult cancelBooking(
             Long bookingId,
             CancelBookingRequest request,
             CustomUserDetails user
@@ -242,41 +280,67 @@ public class BookingService {
                 || booking.getBookingStatus() == BookingStatus.EXPIRED) {
             throw new ConflictException("Cannot cancel a " + booking.getBookingStatus() + " booking");
         }
-        if (!booking.getStartTime().isAfter(LocalDateTime.now())) {
+        LocalDateTime now = LocalDateTime.now();
+        if (!booking.getStartTime().isAfter(now)) {
             throw new IllegalArgumentException("Cannot cancel a booking that has already started or passed");
         }
 
+        boolean cancelledByStaff = "ADMIN".equalsIgnoreCase(user.getRole())
+                || booking.getFacilityOwnerId().equals(user.getUserId());
+
+        long hoursBefore = Duration.between(now, booking.getStartTime()).toHours();
+        int refundPercent = resolveRefundPercentage(cancelledByStaff, hoursBefore);
+
         PaymentStatus updatedPaymentStatus = booking.getPaymentStatus();
-        if (booking.getPaymentStatus() == PaymentStatus.PAID) {
+        BigDecimal refundAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        String refundStatus = "NOT_APPLICABLE";
+        String estimatedWindow = null;
+
+        if (booking.getPaymentStatus() == PaymentStatus.PAID && refundPercent > 0) {
+            refundAmount = booking.getFinalAmount()
+                    .multiply(BigDecimal.valueOf(refundPercent))
+                    .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+
             Optional<Payment> paid = paymentRepository.findLatestSuccessfulPayment(bookingId);
             Payment refund = new Payment();
             refund.setBookingId(bookingId);
             refund.setTransactionReference(generateReference("REF"));
             refund.setPaymentType(PaymentType.REFUND);
             refund.setPaymentMethod(paid.map(Payment::getPaymentMethod).orElse(PaymentMethod.OTHER));
-            refund.setAmount(booking.getFinalAmount());
-            refund.setPaymentStatus(PaymentRecordStatus.REFUNDED);
+            refund.setAmount(refundAmount);
+            // Asynchronous refund: remains INITIATED until settled in 24-48 hours
+            refund.setPaymentStatus(PaymentRecordStatus.INITIATED);
             refund.setPaymentProvider(paid.map(Payment::getPaymentProvider).orElse("QuickCourt Simulated"));
-            refund.setPaidAt(LocalDateTime.now());
+            refund.setPaidAt(null);
             paymentRepository.save(refund);
-            updatedPaymentStatus = PaymentStatus.REFUNDED;
+
+            updatedPaymentStatus = PaymentStatus.PENDING;
+            refundStatus = "INITIATED";
+            estimatedWindow = "24-48 hours";
+        } else if (booking.getPaymentStatus() == PaymentStatus.PAID) {
+            refundStatus = "NO_REFUND";
         }
 
         String reason = (request != null && request.getReason() != null && !request.getReason().isBlank())
                 ? request.getReason().trim()
-                : "Cancelled by user";
+                : (cancelledByStaff ? "Cancelled by facility/admin" : "Cancelled by user");
 
         bookingRepository.cancelBooking(bookingId, updatedPaymentStatus, reason);
 
-        String playerMessage = updatedPaymentStatus == PaymentStatus.REFUNDED
-                ? "Your booking " + booking.getBookingReference() + " was cancelled and INR "
-                        + booking.getFinalAmount() + " has been refunded."
-                : "Your booking " + booking.getBookingReference() + " has been cancelled.";
+        String message;
+        if ("INITIATED".equals(refundStatus)) {
+            message = "Booking cancelled. " + refundPercent + "% refund (INR " + refundAmount
+                    + ") has been initiated and will be processed within 24-48 hours.";
+        } else if ("NO_REFUND".equals(refundStatus)) {
+            message = "Booking cancelled. As it is less than 6 hours before the slot, no refund applies.";
+        } else {
+            message = "Booking cancelled successfully.";
+        }
 
         notificationService.notify(
                 booking.getUserId(),
                 "Booking Cancelled",
-                playerMessage,
+                message,
                 "BOOKING",
                 bookingId
         );
@@ -291,7 +355,24 @@ public class BookingService {
             );
         }
 
-        return BookingResponse.from(requireBooking(bookingId));
+        return new CancelBookingResult(
+                BookingResponse.from(requireBooking(bookingId)),
+                booking.getPaymentStatus() == PaymentStatus.PAID ? refundPercent : 0,
+                refundAmount,
+                refundStatus,
+                estimatedWindow,
+                message
+        );
+    }
+
+    private int resolveRefundPercentage(boolean cancelledByStaff, long hoursBefore) {
+        if (cancelledByStaff || hoursBefore >= 24) {
+            return 100;
+        }
+        if (hoursBefore >= 6) {
+            return 70;
+        }
+        return 0;
     }
 
     private Booking requireBooking(Long bookingId) {

@@ -13,6 +13,7 @@ import com.quickcourt.model.PaymentRecordStatus;
 import com.quickcourt.model.PaymentStatus;
 import com.quickcourt.model.PaymentType;
 import com.quickcourt.repository.BookingRepository;
+import com.quickcourt.repository.CourtBlockRepository;
 import com.quickcourt.repository.PaymentRepository;
 import com.quickcourt.security.CustomUserDetails;
 import org.springframework.stereotype.Service;
@@ -27,19 +28,23 @@ import java.util.UUID;
 @Service
 public class PaymentService {
 
+    private static final int PAYMENT_HOLD_MINUTES = 5;
     private static final DateTimeFormatter REF_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     private final PaymentRepository paymentRepository;
     private final BookingRepository bookingRepository;
+    private final CourtBlockRepository courtBlockRepository;
     private final NotificationService notificationService;
 
     public PaymentService(
             PaymentRepository paymentRepository,
             BookingRepository bookingRepository,
+            CourtBlockRepository courtBlockRepository,
             NotificationService notificationService
     ) {
         this.paymentRepository = paymentRepository;
         this.bookingRepository = bookingRepository;
+        this.courtBlockRepository = courtBlockRepository;
         this.notificationService = notificationService;
     }
 
@@ -49,6 +54,7 @@ public class PaymentService {
             CreatePaymentRequest request,
             CustomUserDetails user
     ) {
+        // First lock the booking row, then the court row (consistent lock order prevents deadlocks)
         Booking booking = bookingRepository.findByIdForUpdate(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found with ID: " + bookingId));
 
@@ -64,6 +70,27 @@ public class PaymentService {
         }
         if (booking.getPaymentStatus() == PaymentStatus.PAID) {
             throw new ConflictException("This booking is already paid");
+        }
+
+        // Enforce 5-minute payment window
+        if (booking.getCreatedAt() != null
+                && booking.getCreatedAt().plusMinutes(PAYMENT_HOLD_MINUTES).isBefore(LocalDateTime.now())) {
+            bookingRepository.updateStatuses(bookingId, BookingStatus.EXPIRED, booking.getPaymentStatus());
+            throw new ConflictException("Payment window (5 minutes) has expired. Please select the slot again.");
+        }
+
+        // Lock the court row for milliseconds to guarantee first successful payer wins the slot
+        bookingRepository.lockCourtForBooking(booking.getCourtId())
+                .orElseThrow(() -> new ResourceNotFoundException("Court not found"));
+
+        if (courtBlockRepository.existsOverlap(booking.getCourtId(), booking.getStartTime(), booking.getEndTime())) {
+            bookingRepository.updateStatuses(bookingId, BookingStatus.EXPIRED, booking.getPaymentStatus());
+            throw new ConflictException("This slot was blocked for maintenance before payment completed");
+        }
+        if (bookingRepository.hasOverlappingConfirmedBooking(
+                booking.getCourtId(), booking.getStartTime(), booking.getEndTime(), bookingId)) {
+            bookingRepository.updateStatuses(bookingId, BookingStatus.EXPIRED, booking.getPaymentStatus());
+            throw new ConflictException("Another player completed payment for this slot first. You were not charged.");
         }
 
         String provider = (request.getPaymentProvider() != null && !request.getPaymentProvider().isBlank())
@@ -102,6 +129,11 @@ public class PaymentService {
         bookingRepository.updateStatuses(bookingId, newBookingStatus, newPaymentStatus);
 
         if (newBookingStatus == BookingStatus.CONFIRMED) {
+            // Expire any competing unpaid PENDING attempts for the exact same overlapping slot
+            bookingRepository.expireOtherPendingOverlaps(
+                    booking.getCourtId(), booking.getStartTime(), booking.getEndTime(), bookingId
+            );
+
             notificationService.notify(
                     booking.getUserId(),
                     "Booking Confirmed",
@@ -127,6 +159,45 @@ public class PaymentService {
                     paymentId
             );
         }
+
+        return PaymentResponse.from(
+                paymentRepository.findById(paymentId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Payment not found"))
+        );
+    }
+
+    @Transactional
+    public PaymentResponse completeRefund(Long paymentId) {
+        Payment refund = paymentRepository.findById(paymentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment record not found with ID: " + paymentId));
+
+        if (refund.getPaymentType() != PaymentType.REFUND) {
+            throw new IllegalArgumentException("Payment record is not a refund");
+        }
+        if (refund.getPaymentStatus() == PaymentRecordStatus.REFUNDED) {
+            throw new ConflictException("Refund is already completed");
+        }
+
+        int updated = paymentRepository.markRefundCompleted(paymentId);
+        if (updated == 0) {
+            throw new ConflictException("Refund is not in INITIATED status");
+        }
+
+        Booking booking = bookingRepository.findByIdForUpdate(refund.getBookingId())
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
+
+        boolean isFullRefund = refund.getAmount().compareTo(booking.getFinalAmount()) >= 0;
+        PaymentStatus finalPaymentStatus = isFullRefund ? PaymentStatus.REFUNDED : PaymentStatus.PARTIALLY_REFUNDED;
+        bookingRepository.updateStatuses(booking.getBookingId(), booking.getBookingStatus(), finalPaymentStatus);
+
+        notificationService.notify(
+                booking.getUserId(),
+                "Refund Credited",
+                "Your refund of INR " + refund.getAmount() + " for booking "
+                        + booking.getBookingReference() + " has been completed.",
+                "PAYMENT",
+                paymentId
+        );
 
         return PaymentResponse.from(
                 paymentRepository.findById(paymentId)

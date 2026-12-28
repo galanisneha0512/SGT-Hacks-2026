@@ -132,27 +132,89 @@ public class BookingRepository {
         ).stream().findFirst();
     }
 
-    public boolean hasOverlappingBooking(Long courtId, LocalDateTime startTime, LocalDateTime endTime) {
-        String sql = """
+    // Only CONFIRMED/COMPLETED bookings permanently lock a slot.
+    // PENDING (unpaid) bookings remain visible to other users until someone completes payment.
+    public boolean hasOverlappingConfirmedBooking(
+            Long courtId,
+            LocalDateTime startTime,
+            LocalDateTime endTime,
+            Long excludeBookingId
+    ) {
+        StringBuilder sql = new StringBuilder("""
             SELECT COUNT(*)
             FROM bookings
             WHERE court_id = ?
               AND active_yn = 1
-              AND booking_status NOT IN ('CANCELLED', 'EXPIRED')
+              AND booking_status IN ('CONFIRMED', 'COMPLETED')
               AND start_time < ?
               AND end_time > ?
-            """;
+            """);
+        if (excludeBookingId != null) {
+            sql.append(" AND booking_id <> ?");
+        }
 
         Integer count = jdbcTemplate.query(
-                sql,
+                sql.toString(),
                 ps -> {
                     ps.setLong(1, courtId);
                     ps.setTimestamp(2, Timestamp.valueOf(endTime));
                     ps.setTimestamp(3, Timestamp.valueOf(startTime));
+                    if (excludeBookingId != null) {
+                        ps.setLong(4, excludeBookingId);
+                    }
                 },
                 rs -> rs.next() ? rs.getInt(1) : 0
         );
         return count != null && count > 0;
+    }
+
+    public int expireOtherPendingOverlaps(
+            Long courtId,
+            LocalDateTime startTime,
+            LocalDateTime endTime,
+            Long winnerBookingId
+    ) {
+        String sql = """
+            UPDATE bookings
+            SET booking_status = 'EXPIRED',
+                cancellation_reason = 'Slot booked by another player who completed payment first'
+            WHERE court_id = ?
+              AND booking_id <> ?
+              AND active_yn = 1
+              AND booking_status = 'PENDING'
+              AND start_time < ?
+              AND end_time > ?
+            """;
+        return jdbcTemplate.update(
+                sql,
+                courtId,
+                winnerBookingId,
+                Timestamp.valueOf(endTime),
+                Timestamp.valueOf(startTime)
+        );
+    }
+
+    public int expireStalePendingBookings(int holdMinutes) {
+        String sql = """
+            UPDATE bookings
+            SET booking_status = 'EXPIRED',
+                cancellation_reason = 'Payment window expired'
+            WHERE active_yn = 1
+              AND booking_status = 'PENDING'
+              AND created_at < DATE_SUB(NOW(), INTERVAL ? MINUTE)
+            """;
+        return jdbcTemplate.update(sql, holdMinutes);
+    }
+
+    public int completePastConfirmedBookings() {
+        String sql = """
+            UPDATE bookings
+            SET booking_status = 'COMPLETED'
+            WHERE active_yn = 1
+              AND booking_status = 'CONFIRMED'
+              AND end_time <= NOW()
+            """;
+        return jdbcTemplate.update(sql);
     }
 
     public Long save(Booking booking) {

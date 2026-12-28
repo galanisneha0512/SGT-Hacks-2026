@@ -1,5 +1,5 @@
-import { createContext, useEffect, useState } from 'react';
-import { apiRequest } from '../services/api.js';
+import { createContext, useEffect, useState } from "react";
+import { apiRequest } from "../services/api.js";
 
 export const AuthContext = createContext(null);
 
@@ -12,7 +12,7 @@ export function AuthProvider({ children }) {
     let active = true;
     async function restoreSession() {
       try {
-        const me = await apiRequest('/auth/me');
+        const me = await apiRequest("/auth/me");
         if (active) setUser(me);
       } catch {
         if (active) setUser(null);
@@ -27,8 +27,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   async function login(credentials) {
-    const result = await apiRequest('/auth/login', {
-      method: 'POST',
+    const result = await apiRequest("/auth/login", {
+      method: "POST",
       body: credentials,
     });
     setUser(result);
@@ -36,22 +36,24 @@ export function AuthProvider({ children }) {
   }
 
   async function register(payload) {
-    return apiRequest('/auth/register', {
-      method: 'POST',
+    return apiRequest("/auth/register", {
+      method: "POST",
       body: payload,
     });
   }
 
   async function logout() {
     try {
-      await apiRequest('/auth/logout', { method: 'POST' });
+      await apiRequest("/auth/logout", { method: "POST" });
     } finally {
       setUser(null);
     }
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, setUser }}>
+    <AuthContext.Provider
+      value={{ user, loading, login, register, logout, setUser }}
+    >
       {children}
     </AuthContext.Provider>
   );

@@ -114,7 +114,8 @@ public class CourtRepository {
         return jdbcTemplate.update(sql, courtId);
     }
 
-    // Active bookings overlapping [rangeStart, rangeEnd)
+    // Confirmed/completed bookings overlapping [rangeStart, rangeEnd).
+    // Pending (unpaid) holds stay visible to other users until payment completes.
     public List<TimeRange> findBookedRanges(
             Long courtId,
             LocalDateTime rangeStart,
@@ -125,7 +126,7 @@ public class CourtRepository {
             FROM bookings
             WHERE court_id = ?
               AND active_yn = 1
-              AND booking_status NOT IN ('CANCELLED', 'EXPIRED')
+              AND booking_status IN ('CONFIRMED', 'COMPLETED')
               AND start_time < ?
               AND end_time > ?
             ORDER BY start_time

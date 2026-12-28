@@ -193,6 +193,16 @@ public class UserRepository {
         );
     }
 
+    public int updateProfile(Long userId, String fullName, String phone, String skillLevel) {
+        return jdbcTemplate.update(
+                "UPDATE users SET full_name = ?, phone = ?, skill_level = ? WHERE user_id = ? AND active_yn = 1",
+                fullName,
+                phone,
+                skillLevel,
+                userId
+        );
+    }
+
     private void appendAdminFilters(StringBuilder sql, List<Object> params, String role, Boolean active, String query) {
         if (role != null && !role.isBlank()) {
             sql.append(" AND role = ?");
