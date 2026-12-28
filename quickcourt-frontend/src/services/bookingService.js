@@ -1,0 +1,1 @@
+import {apiRequest} from './api.js';export const bookingService={list:()=>apiRequest('/bookings'),get:(id)=>apiRequest('/bookings/'+id),create:(payload)=>apiRequest('/bookings',{method:'POST',body:payload}),update:(id,payload)=>apiRequest('/bookings/'+id,{method:'PUT',body:payload}),remove:(id)=>apiRequest('/bookings/'+id,{method:'DELETE'})};

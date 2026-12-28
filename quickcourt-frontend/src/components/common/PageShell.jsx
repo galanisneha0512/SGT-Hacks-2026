@@ -1,0 +1,1 @@
+export default function PageShell({title,subtitle,children,actions}){return <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6"><div className="mb-7 flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>{subtitle&&<p className="mt-1 text-slate-500">{subtitle}</p>}</div>{actions}</div>{children}</div>}

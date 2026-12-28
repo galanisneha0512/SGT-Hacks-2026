@@ -1,0 +1,1 @@
+import ProtectedRoute from './ProtectedRoute.jsx';export default function RoleBasedRoute({roles}){return <ProtectedRoute roles={roles}/>;}

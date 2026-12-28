@@ -1,0 +1,1 @@
+export default function CourtCard({court={}}){return <div className="rounded-xl border bg-white p-4"><h3 className="font-semibold">{court.name||'Court'}</h3><p className="mt-1 text-sm text-slate-500">{court.sport||'Badminton'} · {court.price?'₹'+court.price+'/hour':'Hourly rates'}</p></div>}

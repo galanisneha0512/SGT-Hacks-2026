@@ -1,0 +1,1 @@
+export const ROLES={USER:'USER',ADMIN:'ADMIN',FACILITY_MANAGER:'FACILITY_MANAGER'};export const SPORTS=['Badminton','Tennis','Football','Basketball','Cricket','Table Tennis'];export const BOOKING_STATUS={PENDING:'Pending',CONFIRMED:'Confirmed',CANCELLED:'Cancelled'};

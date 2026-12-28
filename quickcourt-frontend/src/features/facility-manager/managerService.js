@@ -1,0 +1,1 @@
+import {apiRequest} from '../../services/api.js';export const managerService={facilities:()=>apiRequest('/manager/facilities'),createFacility:data=>apiRequest('/manager/facilities',{method:'POST',body:data}),updateFacility:(id,data)=>apiRequest(`/manager/facilities/${id}`,{method:'PUT',body:data}),bookings:()=>apiRequest('/manager/bookings')};

@@ -1,0 +1,1 @@
+import {apiRequest} from './api.js';export const notificationService={list:()=>apiRequest('/notifications'),get:(id)=>apiRequest('/notifications/'+id),create:(payload)=>apiRequest('/notifications',{method:'POST',body:payload}),update:(id,payload)=>apiRequest('/notifications/'+id,{method:'PUT',body:payload}),remove:(id)=>apiRequest('/notifications/'+id,{method:'DELETE'})};

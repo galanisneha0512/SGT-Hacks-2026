@@ -1,0 +1,1 @@
+import {apiRequest} from '../../services/api.js';export const facilityService={list:params=>apiRequest('/facilities'+(params?'?'+new URLSearchParams(params):'')),get:id=>apiRequest('/facilities/'+id),courts:id=>apiRequest(`/facilities/${id}/courts`),availability:(courtId,date)=>apiRequest(`/courts/${courtId}/availability?date=${encodeURIComponent(date)}`)};
