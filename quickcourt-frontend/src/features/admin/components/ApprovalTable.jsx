@@ -13,7 +13,7 @@ export default function ApprovalTable({
     <div className="surface-card overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px] text-left text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <thead className="border-b border-[#e4e9e6] bg-[#f7faf8] text-[11px] font-bold uppercase tracking-wider text-[#66716b]">
             <tr>
               <th className="px-5 py-3.5">Facility</th>
               <th className="px-4 py-3.5">Location</th>
@@ -22,25 +22,25 @@ export default function ApprovalTable({
               <th className="px-5 py-3.5 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-[#eef2ef]">
             {facilities.map((facility) => {
               const isBusy = busyId === facility.facilityId;
               return (
-                <tr key={facility.facilityId} className="transition hover:bg-slate-50/70">
+                <tr key={facility.facilityId} className="transition hover:bg-[#f8fbf9]">
                   <td className="px-5 py-4">
-                    <p className="font-semibold text-slate-900">{facility.facilityName}</p>
-                    <p className="text-xs text-slate-400">
+                    <p className="font-bold text-[#111814]">{facility.facilityName}</p>
+                    <p className="text-xs text-[#66716b]">
                       ID #{facility.facilityId} · Owner #{facility.ownerId}
                     </p>
                   </td>
-                  <td className="px-4 py-4 text-xs text-slate-600">
-                    <p className="font-medium text-slate-800">{facility.city}, {facility.state}</p>
-                    <p className="truncate max-w-[220px] text-slate-400">{facility.address}</p>
+                  <td className="px-4 py-4 text-xs text-[#4c5751]">
+                    <p className="font-semibold text-[#111814]">{facility.city}, {facility.state}</p>
+                    <p className="max-w-[220px] truncate text-[#66716b]">{facility.address}</p>
                   </td>
                   <td className="px-4 py-4">
                     <div className="flex flex-wrap gap-1">
                       {(facility.sports || []).slice(0, 3).map((s) => (
-                        <Badge key={s.sportId} tone="gray">
+                        <Badge key={s.sportId} tone="sage">
                           {s.sportName}
                         </Badge>
                       ))}
@@ -62,11 +62,7 @@ export default function ApprovalTable({
                         </Button>
                       )}
                       {facility.approvalStatus !== 'APPROVED' && onApprove && (
-                        <Button
-                          size="sm"
-                          disabled={isBusy}
-                          onClick={() => onApprove(facility)}
-                        >
+                        <Button size="sm" disabled={isBusy} onClick={() => onApprove(facility)}>
                           Approve
                         </Button>
                       )}

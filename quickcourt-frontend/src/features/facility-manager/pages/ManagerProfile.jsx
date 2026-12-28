@@ -13,28 +13,28 @@ export default function ManagerProfile() {
     .toUpperCase();
 
   return (
-    <PageShell eyebrow="Account" title="Owner Profile" subtitle="Your QuickCourt account details.">
-      <div className="surface-card max-w-2xl p-6">
-        <div className="flex items-center gap-4 border-b border-slate-100 pb-6">
-          <div className="grid h-16 w-16 place-items-center rounded-2xl bg-slate-900 text-xl font-bold text-white">
+    <PageShell wide title="Owner profile" subtitle="Your QuickCourt account details.">
+      <div className="surface-card max-w-3xl p-6">
+        <div className="flex items-center gap-4 border-b border-[#eef2ef] pb-6">
+          <div className="grid h-16 w-16 place-items-center rounded-full bg-[#eaf3ed] text-xl font-bold text-[#18422f]">
             {initials}
           </div>
           <div>
-            <h2 className="text-xl font-bold text-slate-900">{user?.fullName || 'Facility Owner'}</h2>
-            <p className="text-sm text-slate-500">{user?.email}</p>
+            <h2 className="text-xl font-extrabold text-[#111814]">{user?.fullName || 'Facility Owner'}</h2>
+            <p className="text-sm text-[#66716b]">{user?.email}</p>
             <div className="mt-2">
-              <Badge tone="blue" dot>{ROLE_LABEL[user?.role] || user?.role}</Badge>
+              <Badge tone="sage" dot>{ROLE_LABEL[user?.role] || user?.role}</Badge>
             </div>
           </div>
         </div>
-        <dl className="mt-6 grid gap-4 sm:grid-cols-2 text-sm">
-          <div className="rounded-xl bg-slate-50 p-4">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">User ID</dt>
-            <dd className="mt-1 font-mono font-semibold text-slate-900">#{user?.userId}</dd>
+        <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-2">
+          <div className="rounded-xl bg-[#f7faf8] p-4">
+            <dt className="text-[11px] font-bold uppercase tracking-wider text-[#66716b]">User ID</dt>
+            <dd className="mt-1 font-mono font-bold text-[#111814]">#{user?.userId}</dd>
           </div>
-          <div className="rounded-xl bg-slate-50 p-4">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Phone</dt>
-            <dd className="mt-1 font-semibold text-slate-900">{user?.phone || 'Not provided'}</dd>
+          <div className="rounded-xl bg-[#f7faf8] p-4">
+            <dt className="text-[11px] font-bold uppercase tracking-wider text-[#66716b]">Phone</dt>
+            <dd className="mt-1 font-semibold text-[#111814]">{user?.phone || 'Not provided'}</dd>
           </div>
         </dl>
       </div>

@@ -38,11 +38,11 @@ export const PAYMENT_STATUS_TONE = {
 };
 
 export const SLOT_STATUS_STYLE = {
-  AVAILABLE: 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-500 hover:bg-emerald-100',
-  BOOKED: 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed line-through',
-  BLOCKED: 'border-amber-200 bg-amber-50 text-amber-700 cursor-not-allowed',
-  PAST: 'border-slate-100 bg-slate-50 text-slate-300 cursor-not-allowed',
-  CLOSED: 'border-slate-100 bg-slate-50 text-slate-400 cursor-not-allowed',
+  AVAILABLE: 'border-[#cde2d6] bg-[#f2f7f4] text-[#18422f] hover:border-[#18422f] hover:bg-[#e5f0ea]',
+  BOOKED: 'border-[#e4e9e6] bg-[#f4f6f5] text-[#98a39d] cursor-not-allowed line-through',
+  BLOCKED: 'border-[#ecd8b0] bg-[#fcf4e6] text-[#8a5a10] cursor-not-allowed',
+  PAST: 'border-[#edf1ee] bg-[#f8faf8] text-[#adb7b1] cursor-not-allowed',
+  CLOSED: 'border-[#edf1ee] bg-[#f8faf8] text-[#9aa59f] cursor-not-allowed',
 };
 
 export const DAY_NAMES = [

@@ -45,15 +45,15 @@ export default function Register() {
   }
 
   return (
-    <div className="rounded-3xl border border-slate-200/80 bg-white p-8 shadow-xl shadow-slate-900/5">
+    <div className="rounded-[20px] border border-[#e4e9e6] bg-white p-8 shadow-sm">
       <div className="mb-6">
-        <span className="inline-flex items-center rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
+        <span className="inline-flex items-center rounded-full bg-[#eaf3ed] px-3 py-1 text-xs font-bold text-[#18422f]">
           Get started
         </span>
-        <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
+        <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#111814]">
           Create your account
         </h1>
-        <p className="mt-1.5 text-sm text-slate-500">
+        <p className="mt-1.5 text-sm text-[#66716b]">
           Join QuickCourt as a player or list your sports facility.
         </p>
       </div>
@@ -89,12 +89,12 @@ export default function Register() {
             onChange={change}
           />
           <label className="block space-y-1.5">
-            <span className="text-sm font-medium text-slate-700">Account type</span>
+            <span className="block text-xs font-bold text-[#111814]">Account type</span>
             <select
               name="role"
               value={form.role}
               onChange={change}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+              className="w-full rounded-xl border border-[#e4e9e6] bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-[#18422f] focus:ring-2 focus:ring-[#e5f0ea]"
             >
               <option value="PLAYER">Player</option>
               <option value="OWNER">Facility Owner</option>
@@ -114,12 +114,12 @@ export default function Register() {
         />
 
         {error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+          <div className="rounded-xl border border-rose-200 bg-[#fceeee] px-3.5 py-2.5 text-sm text-[#a33333]">
             {error}
           </div>
         )}
         {success && (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-700">
+          <div className="rounded-xl border border-[#cde2d6] bg-[#eaf3ed] px-3.5 py-2.5 text-sm font-semibold text-[#18422f]">
             {success}
           </div>
         )}
@@ -129,9 +129,9 @@ export default function Register() {
         </Button>
       </form>
 
-      <p className="mt-6 border-t border-slate-100 pt-5 text-center text-sm text-slate-500">
+      <p className="mt-6 border-t border-[#eef2ef] pt-5 text-center text-sm text-[#66716b]">
         Already registered?{' '}
-        <Link className="font-semibold text-brand-600 hover:text-brand-700" to="/login">
+        <Link className="font-bold text-[#18422f] hover:underline" to="/login">
           Sign in
         </Link>
       </p>

@@ -14,17 +14,17 @@ export default function ForgotPassword() {
   }
 
   return (
-    <div className="rounded-3xl border border-slate-200/80 bg-white p-8 shadow-xl shadow-slate-900/5">
+    <div className="rounded-[20px] border border-[#e4e9e6] bg-white p-8 shadow-sm">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Reset password</h1>
-        <p className="mt-1.5 text-sm text-slate-500">
+        <h1 className="text-2xl font-extrabold tracking-tight text-[#111814]">Reset password</h1>
+        <p className="mt-1.5 text-sm text-[#66716b]">
           Enter your email to request password recovery instructions.
         </p>
       </div>
 
       {sent ? (
         <div className="space-y-4">
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          <div className="rounded-xl border border-[#ecd8b0] bg-[#fcf4e6] p-4 text-sm text-[#8a5a10]">
             Password reset email delivery isn&apos;t connected on the backend yet. Please contact a QuickCourt administrator to reset access for{' '}
             <span className="font-semibold">{email}</span>.
           </div>
@@ -50,9 +50,9 @@ export default function ForgotPassword() {
         </form>
       )}
 
-      <p className="mt-6 border-t border-slate-100 pt-5 text-center text-sm text-slate-500">
+      <p className="mt-6 border-t border-[#eef2ef] pt-5 text-center text-sm text-[#66716b]">
         Remembered it?{' '}
-        <Link className="font-semibold text-brand-600 hover:text-brand-700" to="/login">
+        <Link className="font-bold text-[#18422f] hover:underline" to="/login">
           Sign in
         </Link>
       </p>

@@ -1,19 +1,19 @@
 export default function PageShell({ title, subtitle, eyebrow, children, actions, wide = false }) {
   return (
-    <div className={`mx-auto w-full px-4 py-7 sm:px-6 lg:px-8 ${wide ? 'max-w-[1440px]' : 'max-w-7xl'}`}>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className={`mx-auto w-full px-4 py-5 sm:px-6 sm:py-7 lg:px-8 ${wide ? 'max-w-[1380px]' : 'max-w-[1260px]'}`}>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3 sm:mb-6 sm:gap-4">
         <div className="min-w-0">
           {eyebrow && (
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-brand-600">
+            <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#66716b] sm:mb-1.5 sm:text-[11px]">
               {eyebrow}
             </p>
           )}
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-[1.75rem]">
+          <h1 className="text-[1.45rem] font-extrabold tracking-tight text-[#111814] sm:text-[1.85rem] lg:text-[2rem] leading-tight">
             {title}
           </h1>
-          {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
+          {subtitle && <p className="mt-1 text-xs text-[#66716b] sm:text-sm">{subtitle}</p>}
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
+        {actions && <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-2.5">{actions}</div>}
       </div>
       {children}
     </div>

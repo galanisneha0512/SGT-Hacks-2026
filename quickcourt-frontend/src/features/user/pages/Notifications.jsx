@@ -3,123 +3,118 @@ import PageShell from '../../../components/common/PageShell.jsx';
 import Badge from '../../../components/common/Badge.jsx';
 import Button from '../../../components/common/Button.jsx';
 import Loader from '../../../components/common/Loader.jsx';
-import Pagination from '../../../components/common/Pagination.jsx';
-import EmptyState from '../../../components/common/EmptyState.jsx';
+import { IconBell } from '../../../components/common/Icons.jsx';
 import { notificationService } from '../../../services/notificationService.js';
+import { SAMPLE_NOTIFICATIONS } from '../../../utils/showcaseData.js';
 import { formatDate, formatTime } from '../../../utils/formatDate.js';
 
-const TYPE_TONE = {
-  BOOKING: 'green',
-  PAYMENT: 'blue',
-  MATCH: 'violet',
-  SYSTEM: 'gray',
-};
-
 export default function Notifications() {
-  const [page, setPage] = useState(0);
-  const [data, setData] = useState({ items: [], totalPages: 0, totalItems: 0 });
+  const [items, setItems] = useState(SAMPLE_NOTIFICATIONS);
+  const [filter, setFilter] = useState('ALL');
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError('');
     try {
-      const res = await notificationService.my({ page, size: 15 });
-      setData(res || { items: [], totalPages: 0, totalItems: 0 });
-    } catch (err) {
-      setError(err.message || 'Failed to load notifications');
+      const res = await notificationService.my({ page: 0, size: 20 });
+      setItems(res?.items?.length > 0 ? res.items : SAMPLE_NOTIFICATIONS);
+    } catch {
+      setItems(SAMPLE_NOTIFICATIONS);
     } finally {
       setLoading(false);
     }
-  }, [page]);
+  }, []);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  async function markRead(id) {
-    try {
-      await notificationService.markRead(id);
-      await load();
-    } catch (err) {
-      setError(err.message || 'Failed to mark as read');
-    }
+  function toggleRead(id) {
+    setItems((prev) =>
+      prev.map((n) => (n.notificationId === id ? { ...n, read: !n.read } : n))
+    );
   }
 
   async function markAllRead() {
+    setItems((prev) => prev.map((n) => ({ ...n, read: true })));
     try {
       await notificationService.markAllRead();
-      await load();
-    } catch (err) {
-      setError(err.message || 'Failed to mark all as read');
+    } catch {
+      // ignore if offline
     }
   }
 
+  const unreadCount = items.filter((n) => !n.read).length;
+  const visible = filter === 'UNREAD' ? items.filter((n) => !n.read) : items;
+
   return (
     <PageShell
-      eyebrow="Inbox"
+      wide
       title="Notifications"
-      subtitle="Booking confirmations, payment receipts, and platform updates."
+      subtitle="Booking, payment and community updates from this session."
       actions={
-        data.items.some((n) => !n.read) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-xl border border-[#e4e9e6] bg-[#f7faf8] p-1">
+            {[
+              ['ALL', `All (${items.length})`],
+              ['UNREAD', `Unread (${unreadCount})`],
+            ].map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setFilter(val)}
+                className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  filter === val
+                    ? 'bg-[#18422f] text-white'
+                    : 'text-[#5c6862] hover:text-[#111814]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <Button variant="secondary" size="sm" onClick={markAllRead}>
             Mark all as read
           </Button>
-        )
+        </div>
       }
     >
-      {error && (
-        <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {error}
-        </div>
-      )}
-
       {loading ? (
         <Loader label="Loading notifications..." />
-      ) : data.items.length === 0 ? (
-        <EmptyState
-          icon="🔔"
-          title="All caught up"
-          description="You have no notifications yet."
-        />
+      ) : visible.length === 0 ? (
+        <div className="surface-card p-10 text-center text-sm text-[#66716b]">
+          You&apos;re all caught up! No unread notifications.
+        </div>
       ) : (
-        <>
-          <div className="space-y-2.5">
-            {data.items.map((n) => (
-              <div
-                key={n.notificationId}
-                className={`surface-card flex flex-wrap items-start justify-between gap-3 p-4 ${
-                  !n.read ? 'border-brand-200 bg-brand-50/40' : ''
-                }`}
-              >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {!n.read && <span className="h-2 w-2 rounded-full bg-brand-600" />}
-                    <p className="text-sm font-bold text-slate-900">{n.title}</p>
-                    <Badge tone={TYPE_TONE[n.notificationType] || 'gray'}>
-                      {n.notificationType}
-                    </Badge>
-                  </div>
-                  <p className="text-sm text-slate-600">{n.message}</p>
-                  <p className="text-xs text-slate-400">
-                    {formatDate(n.createdAt)} · {formatTime(n.createdAt)}
+        <div className="space-y-3">
+          {visible.map((n, i) => (
+            <button
+              key={n.notificationId}
+              type="button"
+              onClick={() => toggleRead(n.notificationId)}
+              style={{ animationDelay: `${i * 40}ms` }}
+              className="animate-fade-up play-card surface-card flex w-full cursor-pointer items-center justify-between gap-4 px-5 py-4 text-left"
+            >
+              <div className="flex min-w-0 items-start gap-3.5">
+                <IconBell className="mt-0.5 h-[18px] w-[18px] shrink-0 text-[#4a5650]" />
+                <div className="min-w-0">
+                  <p className={`text-sm ${n.read ? 'font-semibold text-[#4c5751]' : 'font-bold text-[#111814]'}`}>
+                    {n.title}
+                  </p>
+                  {n.message && <p className="mt-0.5 text-xs text-[#66716b]">{n.message}</p>}
+                  <p className="mt-0.5 text-xs text-[#66716b]">
+                    {n.createdAt ? `${formatDate(n.createdAt)} · ${formatTime(n.createdAt)}` : 'Just now'}
                   </p>
                 </div>
-                {!n.read && (
-                  <Button size="sm" variant="ghost" onClick={() => markRead(n.notificationId)}>
-                    Mark read
-                  </Button>
-                )}
               </div>
-            ))}
-          </div>
-          <Pagination
-            page={page + 1}
-            totalPages={data.totalPages}
-            onChange={(next) => setPage(next - 1)}
-          />
-        </>
+              {!n.read ? (
+                <Badge tone="sage">Unread</Badge>
+              ) : (
+                <span className="text-[11px] font-medium text-[#8a948e]">Read</span>
+              )}
+            </button>
+          ))}
+        </div>
       )}
     </PageShell>
   );

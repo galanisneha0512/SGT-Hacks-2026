@@ -1,68 +1,183 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import Badge from '../common/Badge.jsx';
-import { FACILITY_STATUS_TONE } from '../../utils/constants.js';
+import { IconHeart, IconPin, IconStar } from '../common/Icons.jsx';
+import { getVenueBadge, getVenueImage } from '../../utils/showcaseData.js';
+import { getFavorites, toggleFavorite } from '../../utils/clientStore.js';
 
-const SPORT_EMOJI = {
-  badminton: '🏸',
-  football: '⚽',
-  cricket: '🏏',
-  tennis: '🎾',
-  'table tennis': '🏓',
-  pickleball: '🏓',
-  basketball: '🏀',
-};
-
-function getFacilityEmoji(sports = []) {
-  const first = (sports[0]?.sportName || '').toLowerCase();
-  const match = Object.keys(SPORT_EMOJI).find((k) => first.includes(k));
-  return match ? SPORT_EMOJI[match] : '🏟️';
-}
-
-export default function FacilityCard({ facility = {} }) {
-  const id = facility.facilityId;
+export default function FacilityCard({ facility = {}, index = 0, layout = 'grid' }) {
+  const id = String(facility.facilityId);
   const sports = facility.sports || [];
+  const primarySport = sports[0]?.sportName || 'Multi-sport';
+  const imgSrc = getVenueImage(facility);
+  const badgeText = getVenueBadge(facility, index);
+  const rating =
+    facility.rating || (4.7 + ((Number(id.replace(/\D/g, '')) || index) % 3) * 0.1).toFixed(1);
+  const price =
+    facility.pricePerHour || 450 + ((Number(id.replace(/\D/g, '')) || index) % 3) * 200;
+  const targetUrl = `/user/facilities/${id}`;
+
+  const [saved, setSaved] = useState(() => getFavorites().includes(id));
+  const [animating, setAnimating] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setSaved(getFavorites().includes(id));
+    window.addEventListener('qc:favorites', sync);
+    return () => window.removeEventListener('qc:favorites', sync);
+  }, [id]);
+
+  function onToggleFavorite(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const next = toggleFavorite(id);
+    setSaved(next);
+    setAnimating(true);
+    setTimeout(() => setAnimating(false), 400);
+  }
+
+  if (layout === 'list') {
+    return (
+      <article className="play-card group flex flex-col overflow-hidden rounded-2xl border border-[#e4e9e6] bg-white sm:flex-row">
+        <Link
+          to={targetUrl}
+          className="relative block h-48 w-full shrink-0 overflow-hidden bg-[#eaf3ed] sm:h-auto sm:w-64"
+        >
+          <img
+            src={imgSrc}
+            alt={facility.facilityName}
+            className="h-full w-full object-cover transition duration-500 ease-out group-hover:scale-[1.07]"
+          />
+          <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[#111814] shadow-xs backdrop-blur-xs">
+            {badgeText}
+          </span>
+          <button
+            type="button"
+            onClick={onToggleFavorite}
+            aria-label={saved ? 'Remove from favorites' : 'Save venue'}
+            className={`absolute right-3 top-3 grid h-8 w-8 cursor-pointer place-items-center rounded-full bg-white/95 shadow-xs backdrop-blur-xs transition hover:scale-110 ${
+              saved ? 'text-rose-500' : 'text-[#4a5650]'
+            } ${animating ? 'animate-heart-bounce' : ''}`}
+          >
+            <IconHeart className="h-4 w-4" filled={saved} />
+          </button>
+        </Link>
+
+        <div className="flex flex-1 flex-col justify-between p-5">
+          <div>
+            <div className="flex items-start justify-between gap-3">
+              <Link to={targetUrl} className="hover:text-[#18422f] transition">
+                <h3 className="text-lg font-extrabold text-[#111814]">{facility.facilityName}</h3>
+              </Link>
+              <Link
+                to={`${targetUrl}/reviews`}
+                title="View reviews & map"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#eaf3ed] px-2.5 py-0.5 text-xs font-bold text-[#18422f] tabular-nums transition hover:bg-[#dceade]"
+              >
+                <IconStar className="h-3 w-3" /> {rating}
+              </Link>
+            </div>
+            <p className="mt-1 inline-flex items-center gap-1 text-xs text-[#66716b]">
+              <IconPin className="h-3.5 w-3.5" />
+              {[facility.address, facility.city].filter(Boolean).join(', ') || 'Mumbai'}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {(sports.length > 0 ? sports.slice(0, 3) : [{ sportId: 'p', sportName: primarySport }]).map((s) => (
+                <span
+                  key={s.sportId}
+                  className="rounded-full bg-[#eaf3ed] px-2.5 py-0.5 text-xs font-semibold text-[#18422f]"
+                >
+                  {s.sportName}
+                </span>
+              ))}
+              {facility.environment && (
+                <span className="rounded-full bg-[#f4f7f5] px-2.5 py-0.5 text-xs font-medium text-[#5c6862]">
+                  {facility.environment === 'INDOOR' ? 'Indoor' : 'Outdoor'}
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-[#eef2ef] pt-3.5">
+            <p className="text-sm font-bold text-[#111814] tabular-nums">
+              ₹{price} <span className="font-normal text-[#66716b]">/ hour</span>
+            </p>
+            <Link
+              to={targetUrl}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#18422f] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#133626]"
+            >
+              <span>Book / Details</span>
+              <span className="arrow-slide inline-block">→</span>
+            </Link>
+          </div>
+        </div>
+      </article>
+    );
+  }
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/85 bg-white shadow-xs transition duration-200 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-lg hover:shadow-slate-900/5">
-      <div className="relative flex h-36 items-center justify-center bg-gradient-to-br from-emerald-500/10 via-brand-50 to-sky-500/10">
-        <span className="text-5xl transition duration-200 group-hover:scale-110">
-          {getFacilityEmoji(sports)}
+    <article className="play-card group flex flex-col overflow-hidden rounded-2xl border border-[#e4e9e6] bg-white">
+      <Link to={targetUrl} className="relative block h-[176px] overflow-hidden bg-[#eaf3ed]">
+        <img
+          src={imgSrc}
+          alt={facility.facilityName || 'Sports venue'}
+          className="h-full w-full object-cover transition duration-500 ease-out group-hover:scale-[1.07]"
+        />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/35 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+        <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[#111814] shadow-xs backdrop-blur-xs">
+          {badgeText}
         </span>
-        <div className="absolute right-3 top-3">
-          <Badge tone={FACILITY_STATUS_TONE[facility.approvalStatus] || 'green'} dot>
-            {facility.approvalStatus || 'APPROVED'}
-          </Badge>
-        </div>
-      </div>
+        <button
+          type="button"
+          onClick={onToggleFavorite}
+          aria-label={saved ? 'Remove from favorites' : 'Save venue'}
+          className={`absolute right-3 top-3 grid h-8 w-8 cursor-pointer place-items-center rounded-full bg-white/95 shadow-xs backdrop-blur-xs transition hover:scale-110 ${
+            saved ? 'text-rose-500' : 'text-[#4a5650]'
+          } ${animating ? 'animate-heart-bounce' : ''}`}
+        >
+          <IconHeart className="h-4 w-4" filled={saved} />
+        </button>
+      </Link>
 
-      <div className="flex flex-1 flex-col p-5">
-        <h3 className="text-base font-bold text-slate-900 group-hover:text-brand-700 transition">
-          {facility.facilityName || 'Sports facility'}
-        </h3>
-        <p className="mt-1 text-xs text-slate-500 line-clamp-2">
-          {[facility.address, facility.city, facility.state].filter(Boolean).join(', ')}
+      <div className="flex flex-1 flex-col p-4">
+        <div className="flex items-start justify-between gap-2">
+          <Link to={targetUrl} className="min-w-0 flex-1">
+            <h3 className="truncate text-[15px] font-extrabold text-[#111814] transition group-hover:text-[#18422f]">
+              {facility.facilityName || 'Sports venue'}
+            </h3>
+          </Link>
+          <Link
+            to={`${targetUrl}/reviews`}
+            title="View reviews & map"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-xs font-bold text-[#18422f] tabular-nums transition hover:bg-[#eaf3ed]"
+          >
+            <IconStar className="h-3.5 w-3.5" /> {rating}
+          </Link>
+        </div>
+
+        <p className="mt-1 inline-flex items-center gap-1 text-xs text-[#66716b]">
+          <IconPin className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">{facility.city || 'Mumbai'}</span>
         </p>
 
-        {sports.length > 0 && (
-          <div className="mt-3.5 flex flex-wrap gap-1.5">
-            {sports.slice(0, 4).map((sport) => (
-              <Badge key={sport.sportId} tone="gray">
-                {sport.sportName}
-              </Badge>
-            ))}
-            {sports.length > 4 && <Badge tone="gray">+{sports.length - 4}</Badge>}
-          </div>
-        )}
-
-        <div className="mt-auto flex items-center justify-between border-t border-slate-100 pt-4 mt-4">
-          <span className="text-xs font-medium text-slate-400">
-            {facility.city || 'View slots'}
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          <span className="rounded-full bg-[#eaf3ed] px-2.5 py-0.5 text-[11px] font-semibold text-[#18422f]">
+            {primarySport}
           </span>
+          {facility.environment && (
+            <span className="rounded-full bg-[#f4f7f5] px-2.5 py-0.5 text-[11px] font-medium text-[#5c6862]">
+              {facility.environment === 'INDOOR' ? 'Indoor' : 'Outdoor'}
+            </span>
+          )}
+        </div>
+
+        <div className="mt-4 flex items-center justify-between border-t border-[#eef2ef] pt-3.5 mt-auto">
+          <p className="text-sm font-extrabold text-[#111814] tabular-nums">
+            ₹{price} <span className="font-normal text-[#66716b]">/ hour</span>
+          </p>
           <Link
-            to={`/user/facilities/${id}`}
-            className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-brand-700"
+            to={targetUrl}
+            className="inline-flex items-center gap-1 text-xs font-bold text-[#18422f] transition hover:underline"
           >
-            View &amp; Book →
+            <span>Details</span>
+            <span className="arrow-slide inline-block">→</span>
           </Link>
         </div>
       </div>

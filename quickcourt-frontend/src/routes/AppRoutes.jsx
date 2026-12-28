@@ -15,6 +15,7 @@ import ForgotPassword from '../features/auth/pages/ForgotPassword.jsx';
 import UserDashboard from '../features/user/pages/UserDashboard.jsx';
 import ExploreFacilities from '../features/user/pages/ExploreFacilities.jsx';
 import FacilityDetails from '../features/user/pages/FacilityDetails.jsx';
+import FacilityReviews from '../features/user/pages/FacilityReviews.jsx';
 import BookingCheckout from '../features/user/pages/BookingCheckout.jsx';
 import MyBookings from '../features/user/pages/MyBookings.jsx';
 import FindPlayers from '../features/user/pages/FindPlayers.jsx';
@@ -56,30 +57,25 @@ export default function AppRoutes() {
       </Route>
 
       <Route path="/redirect" element={<RoleRedirect />} />
-      <Route path="/" element={<Navigate to="/user/explore" replace />} />
+      <Route path="/" element={<Navigate to="/user" replace />} />
 
-      {/* Public Discovery Routes inside DashboardLayout */}
-      <Route path="/user" element={<DashboardLayout />}>
+      {/* Player Workspace (viewable immediately with live API + graceful previews) */}
+      <Route path="/user" element={<DashboardLayout section="user" />}>
+        <Route index element={<UserDashboard />} />
         <Route path="explore" element={<ExploreFacilities />} />
         <Route path="facilities/:facilityId" element={<FacilityDetails />} />
+        <Route path="facilities/:facilityId/reviews" element={<FacilityReviews />} />
+        <Route path="players" element={<FindPlayers />} />
+        <Route path="community" element={<CommunityMatches />} />
+        <Route path="matches" element={<MyMatches />} />
+        <Route path="bookings" element={<MyBookings />} />
+        <Route path="bookings/:bookingId/checkout" element={<BookingCheckout />} />
+        <Route path="notifications" element={<Notifications />} />
+        <Route path="profile" element={<UserProfile />} />
+        <Route path="enquiries" element={<MyEnquiries />} />
       </Route>
 
-      {/* Authenticated Player Routes */}
-      <Route element={<ProtectedRoute roles={['PLAYER', 'OWNER', 'ADMIN']} />}>
-        <Route path="/user" element={<DashboardLayout />}>
-          <Route index element={<UserDashboard />} />
-          <Route path="bookings" element={<MyBookings />} />
-          <Route path="bookings/:bookingId/checkout" element={<BookingCheckout />} />
-          <Route path="players" element={<FindPlayers />} />
-          <Route path="community" element={<CommunityMatches />} />
-          <Route path="matches" element={<MyMatches />} />
-          <Route path="enquiries" element={<MyEnquiries />} />
-          <Route path="notifications" element={<Notifications />} />
-          <Route path="profile" element={<UserProfile />} />
-        </Route>
-      </Route>
-
-      {/* Admin Routes */}
+      {/* Protected Admin Console */}
       <Route element={<ProtectedRoute roles={['ADMIN']} />}>
         <Route path="/admin" element={<DashboardLayout section="admin" />}>
           <Route index element={<AdminDashboard />} />
@@ -92,7 +88,7 @@ export default function AppRoutes() {
         </Route>
       </Route>
 
-      {/* Facility Owner / Manager Routes */}
+      {/* Protected Facility Owner Workspace */}
       <Route element={<ProtectedRoute roles={['OWNER', 'ADMIN']} />}>
         <Route path="/manager" element={<DashboardLayout section="manager" />}>
           <Route index element={<ManagerDashboard />} />
@@ -109,7 +105,7 @@ export default function AppRoutes() {
       </Route>
 
       {/* Fallback */}
-      <Route path="*" element={<Navigate to="/user/explore" replace />} />
+      <Route path="*" element={<Navigate to="/user" replace />} />
     </Routes>
   );
 }

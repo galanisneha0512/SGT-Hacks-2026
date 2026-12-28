@@ -1,75 +1,178 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import PageShell from '../../../components/common/PageShell.jsx';
 import Badge from '../../../components/common/Badge.jsx';
 import Button from '../../../components/common/Button.jsx';
 import Loader from '../../../components/common/Loader.jsx';
+import MiniCalendar from '../../../components/common/MiniCalendar.jsx';
+import VenueMapCard from '../../../components/common/VenueMapCard.jsx';
+import { IconHeart, IconPin, IconStar, IconWhatsApp } from '../../../components/common/Icons.jsx';
 import { useAuth } from '../../../hooks/useAuth.js';
 import { facilityService } from '../../facilities/facilityService.js';
 import { bookingService } from '../../../services/bookingService.js';
 import { SLOT_STATUS_STYLE } from '../../../utils/constants.js';
+import {
+  SAMPLE_SHOWCASE_VENUES,
+  generateDemoSlots,
+  getVenueImage,
+} from '../../../utils/showcaseData.js';
+import {
+  addDemoBooking,
+  getFavorites,
+  getSavedWhatsAppPhone,
+  setSavedWhatsAppPhone,
+  toggleFavorite,
+} from '../../../utils/clientStore.js';
+import {
+  REMINDER_OPTIONS,
+  formatDisplayPhone,
+  normalizePhoneForWhatsApp,
+} from '../../../utils/whatsapp.js';
 import { formatCurrency } from '../../../utils/formatCurrency.js';
 import { formatTime } from '../../../utils/formatDate.js';
 
-function todayIso() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+function toIso(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
 }
+
+function nextSevenDays() {
+  const days = [];
+  const base = new Date();
+  for (let i = 0; i < 7; i += 1) {
+    const d = new Date(base);
+    d.setDate(base.getDate() + i);
+    days.push({
+      iso: toIso(d),
+      weekday: i === 0 ? 'Today' : i === 1 ? 'Tmrw' : d.toLocaleDateString('en-IN', { weekday: 'short' }),
+      day: d.getDate(),
+      month: d.toLocaleDateString('en-IN', { month: 'short' }),
+    });
+  }
+  return days;
+}
+
+const PERIOD_FILTERS = [
+  ['ALL', 'All times'],
+  ['MORNING', 'Morning'],
+  ['AFTERNOON', 'Afternoon'],
+  ['EVENING', 'Evening'],
+];
 
 export default function FacilityDetails() {
   const { facilityId } = useParams();
   const { user } = useAuth();
   const navigate = useNavigate();
 
+  const isDemoId = String(facilityId).startsWith('demo-');
+  const demoVenue = useMemo(
+    () => SAMPLE_SHOWCASE_VENUES.find((v) => String(v.facilityId) === String(facilityId)),
+    [facilityId]
+  );
+
   const [facility, setFacility] = useState(null);
   const [courts, setCourts] = useState([]);
   const [selectedCourtId, setSelectedCourtId] = useState('');
-  const [date, setDate] = useState(todayIso());
+  const [date, setDate] = useState(() => toIso(new Date()));
+  const [periodFilter, setPeriodFilter] = useState('ALL');
   const [availability, setAvailability] = useState(null);
-  const [selectedSlot, setSelectedSlot] = useState(null);
+  const [selectedSlots, setSelectedSlots] = useState([]);
+  const [saved, setSaved] = useState(() => getFavorites().includes(String(facilityId)));
+  const [heartAnim, setHeartAnim] = useState(false);
+
+  // WhatsApp Reminder State
+  const [waEnabled, setWaEnabled] = useState(true);
+  const [waCountry, setWaCountry] = useState('+91');
+  const [waNumber, setWaNumber] = useState(() => {
+    const existing = getSavedWhatsAppPhone() || user?.phone || '';
+    const digits = existing.replace(/\D/g, '');
+    return digits.length > 10 && digits.startsWith('91') ? digits.slice(2) : digits.slice(-10);
+  });
+  const [reminderLead, setReminderLead] = useState(60);
 
   const [loading, setLoading] = useState(true);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [bookingBusy, setBookingBusy] = useState(false);
+  const [confirmedBooking, setConfirmedBooking] = useState(null);
   const [error, setError] = useState('');
+
+  const weekDays = useMemo(() => nextSevenDays(), []);
+
+  useEffect(() => {
+    setSaved(getFavorites().includes(String(facilityId)));
+    const sync = () => setSaved(getFavorites().includes(String(facilityId)));
+    window.addEventListener('qc:favorites', sync);
+    return () => window.removeEventListener('qc:favorites', sync);
+  }, [facilityId]);
 
   useEffect(() => {
     let active = true;
-    async function load() {
-      setLoading(true);
-      setError('');
-      try {
-        const [fac, courtList] = await Promise.all([
-          facilityService.get(facilityId),
-          facilityService.courts(facilityId),
-        ]);
+    setConfirmedBooking(null);
+    setSelectedSlots([]);
+    setError('');
+
+    if (isDemoId && demoVenue) {
+      setFacility(demoVenue);
+      setCourts(demoVenue.courts || []);
+      setSelectedCourtId(demoVenue.courts?.[0]?.courtId || '');
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    Promise.all([facilityService.get(facilityId), facilityService.courts(facilityId)])
+      .then(([fac, courtList]) => {
         if (!active) return;
         setFacility(fac);
         setCourts(courtList || []);
         if (courtList?.length > 0) setSelectedCourtId(String(courtList[0].courtId));
-      } catch (err) {
-        if (active) setError(err.message || 'Facility not found');
-      } finally {
+      })
+      .catch((err) => {
+        if (!active) return;
+        if (demoVenue) {
+          setFacility(demoVenue);
+          setCourts(demoVenue.courts || []);
+          setSelectedCourtId(demoVenue.courts?.[0]?.courtId || '');
+        } else {
+          setError(err.message || 'Facility not found');
+        }
+      })
+      .finally(() => {
         if (active) setLoading(false);
-      }
-    }
-    load();
+      });
+
     return () => {
       active = false;
     };
-  }, [facilityId]);
+  }, [facilityId, isDemoId, demoVenue]);
+
+  const activeCourt = courts.find((c) => String(c.courtId) === String(selectedCourtId));
 
   const loadAvailability = useCallback(async () => {
     if (!selectedCourtId || !date) {
       setAvailability(null);
       return;
     }
-    setSlotsLoading(true);
-    setSelectedSlot(null);
+    setSelectedSlots([]);
     setError('');
+
+    if (facility?.isSample && activeCourt) {
+      setSlotsLoading(true);
+      setTimeout(() => {
+        setAvailability({
+          courtId: activeCourt.courtId,
+          courtName: activeCourt.courtName,
+          date,
+          closed: false,
+          slots: generateDemoSlots(activeCourt, date),
+        });
+        setSlotsLoading(false);
+      }, 160);
+      return;
+    }
+
+    setSlotsLoading(true);
     try {
       const res = await facilityService.availability(selectedCourtId, date);
       setAvailability(res);
@@ -79,26 +182,103 @@ export default function FacilityDetails() {
     } finally {
       setSlotsLoading(false);
     }
-  }, [selectedCourtId, date]);
+  }, [selectedCourtId, date, facility?.isSample, activeCourt]);
 
   useEffect(() => {
     loadAvailability();
   }, [loadAvailability]);
 
-  async function bookSlot() {
-    if (!selectedSlot || !selectedCourtId) return;
+  function toggleSlot(slot) {
+    if (slot.status !== 'AVAILABLE') return;
+    setSelectedSlots((prev) => {
+      const exists = prev.some((s) => s.startTime === slot.startTime);
+      if (exists) return prev.filter((s) => s.startTime !== slot.startTime);
+      return [...prev, slot].sort((a, b) => a.startTime.localeCompare(b.startTime));
+    });
+  }
+
+  function handleHeart() {
+    const next = toggleFavorite(String(facilityId));
+    setSaved(next);
+    setHeartAnim(true);
+    setTimeout(() => setHeartAnim(false), 380);
+  }
+
+  const totalAmount = selectedSlots.reduce((sum, s) => sum + (Number(s.price) || 0), 0);
+
+  async function bookSlots() {
+    if (selectedSlots.length === 0 || !activeCourt) return;
+    setError('');
+
+    const cleanWaDigits = waNumber.replace(/\D/g, '');
+    if (waEnabled && cleanWaDigits.length < 10) {
+      setError('Enter a valid 10-digit WhatsApp number (or turn off WhatsApp reminder).');
+      return;
+    }
+
+    const formattedWa = waEnabled ? formatDisplayPhone(cleanWaDigits, waCountry) : '';
+    const waPayload = waEnabled
+      ? {
+          whatsappReminder: true,
+          whatsappPhone: formattedWa,
+          reminderLeadMinutes: reminderLead,
+        }
+      : { whatsappReminder: false, whatsappPhone: '', reminderLeadMinutes: null };
+
+    if (waEnabled && cleanWaDigits) {
+      setSavedWhatsAppPhone(normalizePhoneForWhatsApp(cleanWaDigits, waCountry));
+    }
+
+    // Interactive demo booking saved to localStorage and routed straight to Checkout Payment Page
+    if (facility?.isSample) {
+      setBookingBusy(true);
+      const first = selectedSlots[0];
+      const last = selectedSlots[selectedSlots.length - 1];
+      const ref = `QC-MUM-${Math.floor(100000 + Math.random() * 900000)}`;
+      const booking = {
+        bookingId: `demo-${Date.now()}`,
+        bookingReference: ref,
+        facilityId: facility.facilityId,
+        facilityName: facility.facilityName,
+        courtId: activeCourt.courtId,
+        courtName: activeCourt.courtName,
+        startTime: first.startTime,
+        endTime: last.endTime,
+        slotDurationMinutes: selectedSlots.length * (activeCourt.slotDurationMinutes || 60),
+        baseAmount: totalAmount,
+        discountAmount: 0,
+        finalAmount: totalAmount,
+        bookingStatus: 'PENDING',
+        paymentStatus: 'UNPAID',
+        ...waPayload,
+        isDemo: true,
+      };
+      addDemoBooking(booking);
+      navigate(`/user/bookings/${booking.bookingId}/checkout`);
+      return;
+    }
+
     if (!user) {
       navigate('/login', { state: { from: `/user/facilities/${facilityId}` } });
       return;
     }
+
     setBookingBusy(true);
-    setError('');
     try {
+      const first = selectedSlots[0];
+      const last = selectedSlots[selectedSlots.length - 1];
       const created = await bookingService.create({
         courtId: Number(selectedCourtId),
-        startTime: selectedSlot.startTime,
-        endTime: selectedSlot.endTime,
+        startTime: first.startTime,
+        endTime: last.endTime,
       });
+      if (waEnabled && formattedWa) {
+        try {
+          localStorage.setItem(`qc_wa_booking_${created.bookingId}`, JSON.stringify(waPayload));
+        } catch {
+          // ignore
+        }
+      }
       navigate(`/user/bookings/${created.bookingId}/checkout`);
     } catch (err) {
       setError(err.message || 'Failed to reserve slot');
@@ -108,13 +288,13 @@ export default function FacilityDetails() {
     }
   }
 
-  if (loading) return <Loader label="Loading facility details..." />;
+  if (loading) return <Loader label="Loading venue details..." />;
 
   if (!facility) {
     return (
-      <PageShell title="Facility not found">
-        <div className="surface-card p-6 space-y-4">
-          <p className="text-sm text-rose-600">{error || 'Facility not found or not approved.'}</p>
+      <PageShell title="Venue not found">
+        <div className="surface-card space-y-4 p-6">
+          <p className="text-sm text-[#a33333]">{error || 'Facility not found or not approved.'}</p>
           <Link to="/user/explore">
             <Button variant="secondary">← Back to Explore</Button>
           </Link>
@@ -123,199 +303,419 @@ export default function FacilityDetails() {
     );
   }
 
-  const activeCourt = courts.find((c) => String(c.courtId) === String(selectedCourtId));
+  const allSlots = (availability?.slots || []).map((s) => {
+    const h = new Date(s.startTime).getHours();
+    return { ...s, period: s.period || (h < 12 ? 'MORNING' : h < 17 ? 'AFTERNOON' : 'EVENING') };
+  });
+
+  const visibleSlots =
+    periodFilter === 'ALL' ? allSlots : allSlots.filter((s) => s.period === periodFilter);
 
   return (
     <PageShell
+      wide
       eyebrow={`${facility.city}, ${facility.state}`}
       title={facility.facilityName}
       subtitle={[facility.address, facility.city, facility.state, facility.pincode].filter(Boolean).join(', ')}
       actions={
-        <Link to="/user/explore">
-          <Button variant="secondary">← Back to Explore</Button>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to={`/user/facilities/${facilityId}/reviews`}>
+            <Button variant="sage" size="sm">★ Reviews &amp; Map</Button>
+          </Link>
+          <button
+            type="button"
+            onClick={handleHeart}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+              saved
+                ? 'border-rose-200 bg-rose-50 text-rose-600'
+                : 'border-[#e4e9e6] bg-white text-[#2c3631] hover:bg-[#f7faf8]'
+            } ${heartAnim ? 'animate-heart-bounce' : ''}`}
+          >
+            <IconHeart className="h-4 w-4" filled={saved} />
+            <span>{saved ? 'Saved' : 'Save'}</span>
+          </button>
+          <Link to="/user/explore">
+            <Button variant="secondary" size="sm">← Back to Explore</Button>
+          </Link>
+        </div>
       }
     >
       {error && (
-        <div className="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <div className="mb-5 rounded-xl border border-rose-200 bg-[#fceeee] px-4 py-3 text-sm text-[#a33333]">
           {error}
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Venue Info + Courts + Slot Picker */}
-        <div className="space-y-6 lg:col-span-8">
-          <div className="surface-card p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-1.5">
-                <Badge tone="green" dot>{facility.approvalStatus}</Badge>
-                {(facility.sports || []).map((s) => (
-                  <Badge key={s.sportId} tone="blue">{s.sportName}</Badge>
-                ))}
-              </div>
-              {facility.contactPhone && (
-                <span className="text-xs font-medium text-slate-500">
-                  📞 {facility.contactPhone}
-                </span>
-              )}
-            </div>
-            <p className="text-sm leading-relaxed text-slate-600">
-              {facility.description || 'Verified sports venue ready for instant booking.'}
+      {confirmedBooking && (
+        <div className="animate-pop-in mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#bdd9c7] bg-[#eaf3ed] p-5">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-[#18422f]">
+              Slot confirmed · {confirmedBooking.bookingReference}
+            </p>
+            <h3 className="mt-0.5 text-lg font-extrabold text-[#111814]">
+              {confirmedBooking.courtName} booked for {formatCurrency(confirmedBooking.finalAmount)}
+            </h3>
+            <p className="text-xs text-[#4f5d55]">
+              {date} · {formatTime(confirmedBooking.startTime)} – {formatTime(confirmedBooking.endTime)}
             </p>
           </div>
+          <Link to="/user/bookings">
+            <Button size="sm">View my bookings →</Button>
+          </Link>
+        </div>
+      )}
 
-          <div className="surface-card p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">Select Court &amp; Slot</h2>
-                <p className="text-xs text-slate-500">Choose a court, date, and available time slot</p>
-              </div>
-              <input
-                type="date"
-                min={todayIso()}
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Main Column */}
+        <div className="min-w-0 space-y-6 lg:col-span-8">
+          <div className="animate-fade-up overflow-hidden rounded-[22px] border border-[#e4e9e6] bg-white">
+            <div className="relative h-56 overflow-hidden bg-[#eaf3ed] sm:h-72">
+              <img
+                src={getVenueImage(facility)}
+                alt={facility.facilityName}
+                className="h-full w-full object-cover transition duration-700 hover:scale-[1.03]"
               />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
+              <div className="absolute left-4 top-4 flex flex-wrap gap-2">
+                <span className="rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-[#18422f]">
+                  {facility.isSample ? 'Instant demo booking' : 'Verified venue'}
+                </span>
+                {facility.environment && (
+                  <span className="rounded-full bg-[#18422f]/90 px-3 py-1 text-xs font-bold text-white backdrop-blur-xs">
+                    {facility.environment === 'INDOOR' ? 'Indoor' : 'Outdoor'}
+                  </span>
+                )}
+              </div>
+              <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between text-white">
+                <Link
+                  to={`/user/facilities/${facilityId}/reviews`}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1 text-xs font-semibold backdrop-blur-xs transition hover:bg-black/65"
+                >
+                  <IconStar className="h-3.5 w-3.5 text-amber-300" />
+                  <span>{facility.rating || '4.9'}</span>
+                  <span className="opacity-85">({facility.reviewCount || 120} reviews) →</span>
+                </Link>
+              </div>
             </div>
 
+            <div className="space-y-4 p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                  <Badge tone="sage" dot>{facility.approvalStatus || 'APPROVED'}</Badge>
+                  {(facility.sports || []).map((s) => (
+                    <Badge key={s.sportId} tone="sage">{s.sportName}</Badge>
+                  ))}
+                </div>
+                {facility.contactPhone && (
+                  <span className="text-xs font-semibold text-[#5c6862]">{facility.contactPhone}</span>
+                )}
+              </div>
+              <p className="text-sm leading-relaxed text-[#4f5b55]">
+                {facility.description || 'Verified sports venue ready for instant online booking.'}
+              </p>
+              {facility.amenities && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {facility.amenities.map((a) => (
+                    <span
+                      key={a}
+                      className="rounded-lg border border-[#e4e9e6] bg-[#f7faf8] px-2.5 py-1 text-xs font-medium text-[#3b4741]"
+                    >
+                      ✓ {a}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <p className="inline-flex items-center gap-1.5 text-xs text-[#66716b]">
+                <IconPin className="h-3.5 w-3.5" />
+                {[facility.address, facility.city, facility.state].filter(Boolean).join(', ')}
+              </p>
+            </div>
+          </div>
+
+          {/* Interactive Booking Panel */}
+          <div className="animate-fade-up surface-card space-y-5 p-5 sm:p-6" style={{ animationDelay: '80ms' }}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-extrabold text-[#111814]">Select court, date &amp; slots</h2>
+                <p className="text-xs text-[#66716b]">Tap one or more green slots to reserve</p>
+              </div>
+              <MiniCalendar value={date} onChange={setDate} align="right" />
+            </div>
+
+            {/* 7-Day Horizontal Snap Strip */}
+            <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+              {weekDays.map((d) => {
+                const active = d.iso === date;
+                return (
+                  <button
+                    key={d.iso}
+                    type="button"
+                    onClick={() => setDate(d.iso)}
+                    className={`flex min-w-[74px] shrink-0 cursor-pointer flex-col items-center rounded-2xl border px-3 py-2.5 transition active:scale-95 ${
+                      active
+                        ? 'border-[#18422f] bg-[#18422f] text-white shadow-sm'
+                        : 'border-[#e4e9e6] bg-white text-[#2c3631] hover:border-[#bdd4c5] hover:bg-[#f7faf8]'
+                    }`}
+                  >
+                    <span className={`text-[10px] font-bold uppercase ${active ? 'text-[#cde2d6]' : 'text-[#7c8781]'}`}>
+                      {d.weekday}
+                    </span>
+                    <span className="mt-0.5 text-lg font-extrabold leading-tight tabular-nums">{d.day}</span>
+                    <span className={`text-[10px] font-medium ${active ? 'text-[#dceade]' : 'text-[#66716b]'}`}>
+                      {d.month}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Court Selector */}
             {courts.length === 0 ? (
-              <p className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">
+              <p className="rounded-xl bg-[#f7faf8] p-6 text-center text-sm text-[#66716b]">
                 No courts are available for booking at this venue yet.
               </p>
             ) : (
               <>
-                <div className="flex flex-wrap gap-2">
-                  {courts.map((c) => {
-                    const active = String(c.courtId) === String(selectedCourtId);
-                    return (
+                <div>
+                  <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[#66716b]">Courts</p>
+                  <div className="flex flex-wrap gap-2.5">
+                    {courts.map((c) => {
+                      const active = String(c.courtId) === String(selectedCourtId);
+                      return (
+                        <button
+                          key={c.courtId}
+                          type="button"
+                          onClick={() => setSelectedCourtId(String(c.courtId))}
+                          className={`cursor-pointer rounded-xl border px-4 py-2.5 text-left transition active:scale-[0.98] ${
+                            active
+                              ? 'border-[#18422f] bg-[#eaf3ed] text-[#18422f] ring-1 ring-[#18422f]'
+                              : 'border-[#e4e9e6] bg-white text-[#2c3631] hover:bg-[#f7faf8]'
+                          }`}
+                        >
+                          <p className="text-sm font-bold">{c.courtName}</p>
+                          <p className="text-xs opacity-75 tabular-nums">
+                            {formatCurrency(c.pricePerSlot)} / {c.slotDurationMinutes} min
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Time of Day Toggle Pills */}
+                <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                  <div className="no-scrollbar inline-flex max-w-full overflow-x-auto rounded-xl border border-[#e4e9e6] bg-[#f7faf8] p-1">
+                    {PERIOD_FILTERS.map(([val, label]) => (
                       <button
-                        key={c.courtId}
+                        key={val}
                         type="button"
-                        onClick={() => setSelectedCourtId(String(c.courtId))}
-                        className={`cursor-pointer rounded-xl border px-4 py-2.5 text-left transition ${
-                          active
-                            ? 'border-brand-600 bg-brand-50 text-brand-900 ring-1 ring-brand-500'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        onClick={() => setPeriodFilter(val)}
+                        className={`cursor-pointer whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                          periodFilter === val
+                            ? 'bg-[#18422f] text-white shadow-xs'
+                            : 'text-[#5c6862] hover:text-[#111814]'
                         }`}
                       >
-                        <p className="text-sm font-bold">{c.courtName}</p>
-                        <p className="text-xs opacity-75 tabular-nums">
-                          {formatCurrency(c.pricePerSlot)} / {c.slotDurationMinutes} min
-                        </p>
+                        {label}
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap gap-3 text-[11px] font-medium text-[#66716b]">
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-sm border border-[#18422f]/40 bg-[#eaf3ed]" /> Open
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-sm bg-[#e4e9e6]" /> Booked
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-sm border border-[#ecd8b0] bg-[#fcf4e6]" /> Maintenance
+                    </span>
+                  </div>
                 </div>
 
                 {slotsLoading ? (
                   <Loader label="Checking live availability..." />
                 ) : availability?.closed ? (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-center text-sm text-amber-800">
+                  <div className="rounded-xl border border-[#ecd8b0] bg-[#fcf4e6] p-6 text-center text-sm text-[#8a5a10]">
                     This court is closed on the selected date. Try another day.
                   </div>
-                ) : (availability?.slots || []).length === 0 ? (
-                  <p className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">
-                    No slots found for this date.
+                ) : visibleSlots.length === 0 ? (
+                  <p className="rounded-xl bg-[#f7faf8] p-6 text-center text-sm text-[#66716b]">
+                    No slots match this time filter.
                   </p>
                 ) : (
-                  <>
-                    <div className="flex flex-wrap gap-4 text-[11px] font-medium text-slate-500">
-                      <span className="flex items-center gap-1.5">
-                        <span className="h-2.5 w-2.5 rounded-sm bg-emerald-200 border border-emerald-400" /> Available
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <span className="h-2.5 w-2.5 rounded-sm bg-slate-200" /> Booked / Past
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <span className="h-2.5 w-2.5 rounded-sm bg-amber-200" /> Maintenance
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
-                      {(availability.slots || []).map((slot) => {
-                        const isAvailable = slot.status === 'AVAILABLE';
-                        const isSelected = selectedSlot?.startTime === slot.startTime;
-                        return (
-                          <button
-                            key={slot.startTime}
-                            type="button"
-                            disabled={!isAvailable}
-                            onClick={() => setSelectedSlot(slot)}
-                            title={slot.reason || slot.status}
-                            className={`rounded-xl border px-3 py-2.5 text-center transition ${
-                              isSelected
-                                ? 'cursor-pointer border-brand-600 bg-brand-600 text-white shadow-md shadow-brand-600/20'
-                                : isAvailable
-                                  ? `cursor-pointer ${SLOT_STATUS_STYLE.AVAILABLE}`
-                                  : SLOT_STATUS_STYLE[slot.status] || SLOT_STATUS_STYLE.CLOSED
-                            }`}
-                          >
-                            <p className="text-xs font-bold tabular-nums">
-                              {formatTime(slot.startTime)} – {formatTime(slot.endTime)}
-                            </p>
-                            <p className="mt-0.5 text-[11px] opacity-80 tabular-nums">
-                              {isAvailable ? formatCurrency(slot.price) : slot.status}
-                            </p>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
+                    {visibleSlots.map((slot) => {
+                      const isAvailable = slot.status === 'AVAILABLE';
+                      const isSelected = selectedSlots.some((s) => s.startTime === slot.startTime);
+                      return (
+                        <button
+                          key={slot.startTime}
+                          type="button"
+                          disabled={!isAvailable}
+                          onClick={() => toggleSlot(slot)}
+                          title={slot.reason || slot.status}
+                          className={`rounded-xl border px-3 py-2.5 text-center transition active:scale-95 ${
+                            isSelected
+                              ? 'cursor-pointer border-[#18422f] bg-[#18422f] text-white shadow-sm'
+                              : isAvailable
+                                ? `cursor-pointer ${SLOT_STATUS_STYLE.AVAILABLE}`
+                                : SLOT_STATUS_STYLE[slot.status] || SLOT_STATUS_STYLE.CLOSED
+                          }`}
+                        >
+                          <p className="text-xs font-bold tabular-nums">
+                            {formatTime(slot.startTime)} – {formatTime(slot.endTime)}
+                          </p>
+                          <p className="mt-0.5 text-[11px] opacity-80 tabular-nums">
+                            {isAvailable ? formatCurrency(slot.price) : slot.status}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
               </>
             )}
           </div>
         </div>
 
-        {/* Booking Summary Rail */}
-        <div className="lg:col-span-4">
-          <div className="surface-card sticky top-24 p-6 space-y-4">
-            <h3 className="text-base font-bold text-slate-900">Booking Summary</h3>
-            <dl className="space-y-2.5 text-sm border-t border-b border-slate-100 py-4">
-              <div className="flex justify-between">
-                <dt className="text-slate-500">Venue</dt>
-                <dd className="font-semibold text-slate-900 text-right">{facility.facilityName}</dd>
+        {/* Summary Rail + Map */}
+        <div className="min-w-0 space-y-5 lg:col-span-4">
+          <div className="surface-card space-y-4 p-6">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-[#111814]">Booking summary</h3>
+              {selectedSlots.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedSlots([])}
+                  className="cursor-pointer text-xs font-semibold text-[#66716b] hover:text-[#111814]"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+
+            <dl className="space-y-2.5 border-y border-[#eef2ef] py-4 text-sm">
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#66716b]">Venue</dt>
+                <dd className="text-right font-semibold text-[#111814]">{facility.facilityName}</dd>
               </div>
-              <div className="flex justify-between">
-                <dt className="text-slate-500">Court</dt>
-                <dd className="font-semibold text-slate-900">{activeCourt?.courtName || '—'}</dd>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#66716b]">Court</dt>
+                <dd className="text-right font-semibold text-[#111814]">{activeCourt?.courtName || '—'}</dd>
               </div>
-              <div className="flex justify-between">
-                <dt className="text-slate-500">Date</dt>
-                <dd className="font-semibold text-slate-900 tabular-nums">{date}</dd>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#66716b]">Date</dt>
+                <dd className="font-semibold text-[#111814] tabular-nums">{date}</dd>
               </div>
-              <div className="flex justify-between">
-                <dt className="text-slate-500">Slot</dt>
-                <dd className="font-semibold text-slate-900 tabular-nums">
-                  {selectedSlot
-                    ? `${formatTime(selectedSlot.startTime)} – ${formatTime(selectedSlot.endTime)}`
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#66716b]">Slots ({selectedSlots.length})</dt>
+                <dd className="text-right text-xs font-semibold text-[#18422f] tabular-nums">
+                  {selectedSlots.length > 0
+                    ? selectedSlots.map((s) => formatTime(s.startTime)).join(', ')
                     : 'Not selected'}
                 </dd>
               </div>
             </dl>
 
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-slate-600">Total</span>
-              <span className="text-2xl font-bold text-slate-900 tabular-nums">
-                {selectedSlot ? formatCurrency(selectedSlot.price) : '₹0'}
+              <span className="text-sm font-medium text-[#4f5b55]">Total payable</span>
+              <span className="text-2xl font-extrabold text-[#111814] tabular-nums">
+                {formatCurrency(totalAmount)}
               </span>
+            </div>
+
+            {/* WhatsApp Booking Reminder Input */}
+            <div className="rounded-2xl border border-[#cde2d6] bg-[#f2f7f4] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="grid h-7 w-7 place-items-center rounded-lg bg-[#25D366]/15 text-[#128C7E]">
+                    <IconWhatsApp className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-extrabold text-[#111814]">WhatsApp reminder</p>
+                    <p className="text-[10px] text-[#5c6862]">Get booking details &amp; alert</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={waEnabled}
+                  onClick={() => setWaEnabled((v) => !v)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                    waEnabled ? 'bg-[#18422f]' : 'bg-[#cbd5cf]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform ${
+                      waEnabled ? 'translate-x-4.5' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {waEnabled && (
+                <div className="animate-pop-in space-y-2.5">
+                  <div className="flex gap-2">
+                    <select
+                      value={waCountry}
+                      onChange={(e) => setWaCountry(e.target.value)}
+                      className="w-[74px] shrink-0 rounded-xl border border-[#dce2de] bg-white px-2 py-2 text-xs font-bold outline-none focus:border-[#18422f]"
+                      aria-label="Country code"
+                    >
+                      <option value="+91">+91</option>
+                      <option value="+1">+1</option>
+                      <option value="+44">+44</option>
+                      <option value="+971">+971</option>
+                    </select>
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={12}
+                      placeholder="10-digit WhatsApp no."
+                      value={waNumber}
+                      onChange={(e) => setWaNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                      className="min-w-0 flex-1 rounded-xl border border-[#dce2de] bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-[#18422f]"
+                    />
+                  </div>
+                  <label className="block">
+                    <span className="sr-only">Reminder timing</span>
+                    <select
+                      value={reminderLead}
+                      onChange={(e) => setReminderLead(Number(e.target.value))}
+                      className="w-full rounded-xl border border-[#dce2de] bg-white px-3 py-2 text-xs font-medium outline-none focus:border-[#18422f]"
+                    >
+                      {REMINDER_OPTIONS.map((opt) => (
+                        <option key={opt.minutes} value={opt.minutes}>
+                          Remind me {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              )}
             </div>
 
             <Button
               className="w-full py-3"
-              disabled={!selectedSlot || bookingBusy}
-              onClick={bookSlot}
+              disabled={selectedSlots.length === 0 || bookingBusy}
+              onClick={bookSlots}
             >
               {bookingBusy
-                ? 'Reserving slot...'
-                : user
-                  ? 'Proceed to Checkout →'
-                  : 'Sign in to Book'}
+                ? 'Preparing checkout...'
+                : facility.isSample
+                  ? `Proceed to payment (${selectedSlots.length}) →`
+                  : user
+                    ? 'Proceed to checkout →'
+                    : 'Sign in to book'}
             </Button>
-            <p className="text-center text-[11px] text-slate-400">
-              Slot is reserved immediately upon proceeding to checkout.
+            <p className="text-center text-[11px] text-[#7c8781]">
+              Pay via UPI, Card, Net Banking or Cash at Venue on the next step.
             </p>
+          </div>
+
+          <div className="mt-5">
+            <VenueMapCard facility={facility} height="h-52" />
           </div>
         </div>
       </div>

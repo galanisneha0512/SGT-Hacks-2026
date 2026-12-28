@@ -113,11 +113,11 @@ export default function Analytics() {
           <StatusDonutChart
             centerLabel="Bookings"
             segments={[
-              { label: 'Confirmed', value: bookings.confirmed ?? 0, color: '#10b981' },
-              { label: 'Completed', value: bookings.completed ?? 0, color: '#0ea5e9' },
-              { label: 'Pending', value: bookings.pending ?? 0, color: '#f59e0b' },
-              { label: 'Cancelled', value: bookings.cancelled ?? 0, color: '#f43f5e' },
-              { label: 'Expired', value: bookings.expired ?? 0, color: '#94a3b8' },
+              { label: 'Confirmed', value: bookings.confirmed ?? 0, color: '#18422f' },
+              { label: 'Completed', value: bookings.completed ?? 0, color: '#3e7358' },
+              { label: 'Pending', value: bookings.pending ?? 0, color: '#c2821e' },
+              { label: 'Cancelled', value: bookings.cancelled ?? 0, color: '#b83d3d' },
+              { label: 'Expired', value: bookings.expired ?? 0, color: '#9aa59f' },
             ]}
           />
         </div>
