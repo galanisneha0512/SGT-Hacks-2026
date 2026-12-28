@@ -29,6 +29,7 @@ export default function Register() {
     try {
       const response = await fetch(`${BASE_URL}/auth/register`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
         },
@@ -37,7 +38,7 @@ export default function Register() {
           email: form.email.trim(),
           password: form.password,
           phone: form.phone.trim() || null,
-          role: form.role, // Note: backend currently ignores role and defaults to PLAYER
+          role: form.role,
         }),
       });
 

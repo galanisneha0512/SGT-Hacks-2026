@@ -1,0 +1,316 @@
+package com.quickcourt.service;
+
+import com.quickcourt.dto.BookingResponse;
+import com.quickcourt.dto.CancelBookingRequest;
+import com.quickcourt.dto.CreateBookingRequest;
+import com.quickcourt.dto.PagedResponse;
+import com.quickcourt.exception.ConflictException;
+import com.quickcourt.exception.ForbiddenOperationException;
+import com.quickcourt.exception.ResourceNotFoundException;
+import com.quickcourt.model.Booking;
+import com.quickcourt.model.BookingStatus;
+import com.quickcourt.model.CourtHour;
+import com.quickcourt.model.FacilityStatus;
+import com.quickcourt.model.Payment;
+import com.quickcourt.model.PaymentMethod;
+import com.quickcourt.model.PaymentRecordStatus;
+import com.quickcourt.model.PaymentStatus;
+import com.quickcourt.model.PaymentType;
+import com.quickcourt.repository.BookingRepository;
+import com.quickcourt.repository.BookingRepository.LockedCourtInfo;
+import com.quickcourt.repository.CourtBlockRepository;
+import com.quickcourt.repository.CourtHourRepository;
+import com.quickcourt.repository.PaymentRepository;
+import com.quickcourt.security.CustomUserDetails;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+@Service
+public class BookingService {
+
+    private static final int MAX_PAGE_SIZE = 50;
+    private static final DateTimeFormatter REF_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
+
+    private final BookingRepository bookingRepository;
+    private final CourtHourRepository courtHourRepository;
+    private final CourtBlockRepository courtBlockRepository;
+    private final PaymentRepository paymentRepository;
+    private final NotificationService notificationService;
+
+    public BookingService(
+            BookingRepository bookingRepository,
+            CourtHourRepository courtHourRepository,
+            CourtBlockRepository courtBlockRepository,
+            PaymentRepository paymentRepository,
+            NotificationService notificationService
+    ) {
+        this.bookingRepository = bookingRepository;
+        this.courtHourRepository = courtHourRepository;
+        this.courtBlockRepository = courtBlockRepository;
+        this.paymentRepository = paymentRepository;
+        this.notificationService = notificationService;
+    }
+
+    @Transactional
+    public BookingResponse createBooking(CreateBookingRequest request, CustomUserDetails user) {
+        LocalDateTime startTime = request.getStartTime();
+        LocalDateTime endTime = request.getEndTime();
+
+        if (!endTime.isAfter(startTime)) {
+            throw new IllegalArgumentException("End time must be after start time");
+        }
+        if (!startTime.isAfter(LocalDateTime.now())) {
+            throw new IllegalArgumentException("Cannot book a slot in the past");
+        }
+        if (!startTime.toLocalDate().equals(endTime.toLocalDate())) {
+            throw new IllegalArgumentException("Booking must start and end on the same date");
+        }
+
+        // Row-level lock on the court serializes concurrent bookings for the same court
+        LockedCourtInfo court = bookingRepository.lockCourtForBooking(request.getCourtId())
+                .orElseThrow(() -> new ResourceNotFoundException("Court not found with ID: " + request.getCourtId()));
+
+        if (!FacilityStatus.APPROVED.name().equals(court.approvalStatus())) {
+            throw new IllegalArgumentException("Cannot book a court in an unapproved facility");
+        }
+
+        LocalDate bookingDate = startTime.toLocalDate();
+        int dayOfWeek = bookingDate.getDayOfWeek().getValue();
+        Optional<CourtHour> daySchedule = courtHourRepository.findByCourtIdAndDay(court.courtId(), dayOfWeek);
+
+        if (daySchedule.isPresent() && daySchedule.get().isClosed()) {
+            throw new IllegalArgumentException("This court is closed on " + bookingDate.getDayOfWeek());
+        }
+
+        LocalTime opensAt = daySchedule.map(CourtHour::getOpensAt).orElse(court.opensAt());
+        LocalTime closesAt = daySchedule.map(CourtHour::getClosesAt).orElse(court.closesAt());
+        LocalDateTime dayStart = bookingDate.atTime(opensAt);
+        LocalDateTime dayEnd = bookingDate.atTime(closesAt);
+
+        if (startTime.isBefore(dayStart) || endTime.isAfter(dayEnd)) {
+            throw new IllegalArgumentException(
+                    "Requested time must be within court operating hours (" + opensAt + " - " + closesAt + ")"
+            );
+        }
+
+        long totalMinutes = Duration.between(startTime, endTime).toMinutes();
+        int slotDuration = court.slotDurationMinutes();
+        if (totalMinutes <= 0 || totalMinutes % slotDuration != 0) {
+            throw new IllegalArgumentException(
+                    "Booking duration must be a multiple of " + slotDuration + " minutes"
+            );
+        }
+
+        long offsetMinutes = Duration.between(dayStart, startTime).toMinutes();
+        if (offsetMinutes % slotDuration != 0) {
+            throw new IllegalArgumentException(
+                    "Start time must align with " + slotDuration + "-minute slots starting at " + opensAt
+            );
+        }
+
+        if (courtBlockRepository.existsOverlap(court.courtId(), startTime, endTime)) {
+            throw new ConflictException("Selected slot overlaps with a maintenance block");
+        }
+        if (bookingRepository.hasOverlappingBooking(court.courtId(), startTime, endTime)) {
+            throw new ConflictException("Selected slot is already booked");
+        }
+
+        long slotCount = totalMinutes / slotDuration;
+        BigDecimal baseAmount = court.pricePerSlot().multiply(BigDecimal.valueOf(slotCount));
+        BigDecimal discountAmount = BigDecimal.ZERO.setScale(2);
+        BigDecimal finalAmount = baseAmount.subtract(discountAmount);
+
+        Booking booking = new Booking();
+        booking.setBookingReference(generateReference("QC"));
+        booking.setUserId(user.getUserId());
+        booking.setCourtId(court.courtId());
+        booking.setStartTime(startTime);
+        booking.setEndTime(endTime);
+        booking.setSlotDurationMinutes((int) totalMinutes);
+        booking.setBaseAmount(baseAmount);
+        booking.setDiscountAmount(discountAmount);
+        booking.setFinalAmount(finalAmount);
+        booking.setBookingStatus(BookingStatus.PENDING);
+        booking.setPaymentStatus(PaymentStatus.UNPAID);
+
+        Long bookingId = bookingRepository.save(booking);
+
+        notificationService.notify(
+                user.getUserId(),
+                "Booking Created",
+                "Booking " + booking.getBookingReference() + " for " + court.courtName()
+                        + " is pending payment confirmation.",
+                "BOOKING",
+                bookingId
+        );
+
+        return BookingResponse.from(requireBooking(bookingId));
+    }
+
+    @Transactional(readOnly = true)
+    public BookingResponse getBookingById(Long bookingId, CustomUserDetails user) {
+        Booking booking = requireBooking(bookingId);
+        verifyCanView(booking, user);
+        return BookingResponse.from(booking);
+    }
+
+    @Transactional(readOnly = true)
+    public PagedResponse<BookingResponse> getMyBookings(
+            Long userId,
+            BookingStatus status,
+            int page,
+            int size
+    ) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
+
+        List<BookingResponse> items = bookingRepository
+                .findByUserId(userId, status, safePage, safeSize)
+                .stream()
+                .map(BookingResponse::from)
+                .toList();
+
+        long totalItems = bookingRepository.countByUserId(userId, status);
+        return PagedResponse.of(items, safePage, safeSize, totalItems);
+    }
+
+    @Transactional(readOnly = true)
+    public PagedResponse<BookingResponse> getOwnerBookings(
+            Long ownerId,
+            Long facilityId,
+            BookingStatus status,
+            int page,
+            int size
+    ) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
+
+        List<BookingResponse> items = bookingRepository
+                .findByOwnerId(ownerId, facilityId, status, safePage, safeSize)
+                .stream()
+                .map(BookingResponse::from)
+                .toList();
+
+        long totalItems = bookingRepository.countByOwnerId(ownerId, facilityId, status);
+        return PagedResponse.of(items, safePage, safeSize, totalItems);
+    }
+
+    @Transactional(readOnly = true)
+    public PagedResponse<BookingResponse> getAllBookingsForAdmin(
+            BookingStatus status,
+            int page,
+            int size
+    ) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
+
+        List<BookingResponse> items = bookingRepository
+                .findAll(status, safePage, safeSize)
+                .stream()
+                .map(BookingResponse::from)
+                .toList();
+
+        long totalItems = bookingRepository.countAll(status);
+        return PagedResponse.of(items, safePage, safeSize, totalItems);
+    }
+
+    @Transactional
+    public BookingResponse cancelBooking(
+            Long bookingId,
+            CancelBookingRequest request,
+            CustomUserDetails user
+    ) {
+        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with ID: " + bookingId));
+
+        verifyCanView(booking, user);
+
+        if (booking.getBookingStatus() == BookingStatus.CANCELLED) {
+            throw new ConflictException("Booking is already cancelled");
+        }
+        if (booking.getBookingStatus() == BookingStatus.COMPLETED
+                || booking.getBookingStatus() == BookingStatus.EXPIRED) {
+            throw new ConflictException("Cannot cancel a " + booking.getBookingStatus() + " booking");
+        }
+        if (!booking.getStartTime().isAfter(LocalDateTime.now())) {
+            throw new IllegalArgumentException("Cannot cancel a booking that has already started or passed");
+        }
+
+        PaymentStatus updatedPaymentStatus = booking.getPaymentStatus();
+        if (booking.getPaymentStatus() == PaymentStatus.PAID) {
+            Optional<Payment> paid = paymentRepository.findLatestSuccessfulPayment(bookingId);
+            Payment refund = new Payment();
+            refund.setBookingId(bookingId);
+            refund.setTransactionReference(generateReference("REF"));
+            refund.setPaymentType(PaymentType.REFUND);
+            refund.setPaymentMethod(paid.map(Payment::getPaymentMethod).orElse(PaymentMethod.OTHER));
+            refund.setAmount(booking.getFinalAmount());
+            refund.setPaymentStatus(PaymentRecordStatus.REFUNDED);
+            refund.setPaymentProvider(paid.map(Payment::getPaymentProvider).orElse("QuickCourt Simulated"));
+            refund.setPaidAt(LocalDateTime.now());
+            paymentRepository.save(refund);
+            updatedPaymentStatus = PaymentStatus.REFUNDED;
+        }
+
+        String reason = (request != null && request.getReason() != null && !request.getReason().isBlank())
+                ? request.getReason().trim()
+                : "Cancelled by user";
+
+        bookingRepository.cancelBooking(bookingId, updatedPaymentStatus, reason);
+
+        String playerMessage = updatedPaymentStatus == PaymentStatus.REFUNDED
+                ? "Your booking " + booking.getBookingReference() + " was cancelled and INR "
+                        + booking.getFinalAmount() + " has been refunded."
+                : "Your booking " + booking.getBookingReference() + " has been cancelled.";
+
+        notificationService.notify(
+                booking.getUserId(),
+                "Booking Cancelled",
+                playerMessage,
+                "BOOKING",
+                bookingId
+        );
+
+        if (!booking.getFacilityOwnerId().equals(booking.getUserId())) {
+            notificationService.notify(
+                    booking.getFacilityOwnerId(),
+                    "Booking Cancelled",
+                    "Booking " + booking.getBookingReference() + " at " + booking.getCourtName() + " was cancelled.",
+                    "BOOKING",
+                    bookingId
+            );
+        }
+
+        return BookingResponse.from(requireBooking(bookingId));
+    }
+
+    private Booking requireBooking(Long bookingId) {
+        return bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with ID: " + bookingId));
+    }
+
+    private void verifyCanView(Booking booking, CustomUserDetails user) {
+        boolean isAdmin = "ADMIN".equalsIgnoreCase(user.getRole());
+        boolean isBooker = booking.getUserId().equals(user.getUserId());
+        boolean isFacilityOwner = booking.getFacilityOwnerId().equals(user.getUserId());
+        if (!isAdmin && !isBooker && !isFacilityOwner) {
+            throw new ForbiddenOperationException("You do not have access to this booking");
+        }
+    }
+
+    private String generateReference(String prefix) {
+        String date = LocalDate.now().format(REF_DATE);
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 6).toUpperCase();
+        return prefix + "-" + date + "-" + suffix;
+    }
+}
