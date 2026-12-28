@@ -1,15 +1,19 @@
-import { Navigate } from 'react-router-dom';
-import { useAuth } from '../../../hooks/useAuth.js';
-
+import { Navigate } from "react-router-dom";
+import { useAuth } from "../../../hooks/useAuth.js";
 export default function RoleRedirect() {
-  const { user, loading } = useAuth();
-  if (loading) return null;
+  const { user } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
-
-  const role = String(user.role || 'PLAYER').toUpperCase();
-  if (role === 'ADMIN') return <Navigate to="/admin" replace />;
-  if (role === 'OWNER' || role === 'FACILITY_MANAGER') {
-    return <Navigate to="/manager" replace />;
-  }
-  return <Navigate to="/user" replace />;
+  const role = String(user.role || "USER").toUpperCase();
+  return (
+    <Navigate
+      to={
+        role === "ADMIN"
+          ? "/admin"
+          : role === "FACILITY_MANAGER"
+            ? "/manager"
+            : "/user"
+      }
+      replace
+    />
+  );
 }
