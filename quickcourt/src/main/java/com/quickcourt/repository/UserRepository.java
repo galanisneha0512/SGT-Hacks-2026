@@ -13,6 +13,16 @@ import java.util.Optional;
 @Repository
 public class UserRepository {
 
+    public record AuthUserRow(
+            Long userId,
+            String fullName,
+            String email,
+            String phone,
+            String passwordHash,
+            String role,
+            boolean active
+    ) {}
+
     private final JdbcTemplate jdbcTemplate;
 
     public UserRepository(JdbcTemplate jdbcTemplate) {
@@ -26,8 +36,10 @@ public class UserRepository {
             WHERE email = ?
             """;
 
-        Integer count = jdbcTemplate.queryForObject(
-                sql, Integer.class, email
+        Integer count = jdbcTemplate.query(
+                sql,
+                ps -> ps.setString(1, email),
+                rs -> rs.next() ? rs.getInt(1) : 0
         );
 
         return count != null && count > 0;
@@ -42,13 +54,34 @@ public class UserRepository {
 
         return jdbcTemplate.query(
                 sql,
-                (rs, rowNum) -> rs.getString("role"),
-                userId
+                ps -> ps.setLong(1, userId),
+                (rs, rowNum) -> rs.getString("role")
+        ).stream().findFirst();
+    }
+
+    public Optional<AuthUserRow> findAuthUserByEmail(String email) {
+        String sql = """
+            SELECT user_id, full_name, email, phone, password_hash, role, active_yn
+            FROM users
+            WHERE email = ?
+            """;
+
+        return jdbcTemplate.query(
+                sql,
+                ps -> ps.setString(1, email),
+                (rs, rowNum) -> new AuthUserRow(
+                        rs.getLong("user_id"),
+                        rs.getString("full_name"),
+                        rs.getString("email"),
+                        rs.getString("phone"),
+                        rs.getString("password_hash"),
+                        rs.getString("role"),
+                        rs.getInt("active_yn") == 1
+                )
         ).stream().findFirst();
     }
 
     public User save(User user, String passwordHash) {
-
         String sql = """
             INSERT INTO users
             (full_name, email, password_hash, phone, role, active_yn)
@@ -66,7 +99,7 @@ public class UserRepository {
             ps.setString(2, user.getEmail());
             ps.setString(3, passwordHash);
             ps.setString(4, user.getPhone());
-            ps.setString(5, "PLAYER");
+            ps.setString(5, user.getRole());
 
             return ps;
         }, keyHolder);
@@ -84,7 +117,7 @@ public class UserRepository {
                 user.getFullName(),
                 user.getEmail(),
                 user.getPhone(),
-                "PLAYER"
+                user.getRole()
         );
     }
 }

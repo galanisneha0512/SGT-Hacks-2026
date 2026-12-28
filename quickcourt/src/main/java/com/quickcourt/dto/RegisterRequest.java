@@ -24,4 +24,7 @@ public class RegisterRequest {
 
     @Size(max = 20)
     private String phone;
+
+    // Optional: PLAYER (default) or OWNER; ADMIN self-registration is rejected
+    private String role;
 }
