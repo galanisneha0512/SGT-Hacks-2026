@@ -47,6 +47,7 @@ const MANAGER_NAV = [
   { label: 'Courts', to: '/manager/courts', icon: IconTrophy },
   { label: 'Availability', to: '/manager/availability', icon: IconClock },
   { label: 'Bookings', to: '/manager/bookings', icon: IconCalendar },
+  { label: 'Enquiries', to: '/manager/enquiries', icon: IconBell },
   { label: 'Revenue', to: '/manager/revenue', icon: IconChart },
   { label: 'Profile', to: '/manager/profile', icon: IconUser },
 ];
@@ -58,16 +59,21 @@ export default function DashboardLayout({ section = 'user' }) {
   useEffect(() => {
     if (!user) return;
     let active = true;
-    notificationService
-      .unreadCount()
-      .then((res) => {
-        if (active) setUnreadCount(res?.unreadCount || 0);
-      })
-      .catch(() => {
-        if (active) setUnreadCount(0);
-      });
+    const refresh = () => {
+      notificationService
+        .unreadCount()
+        .then((res) => {
+          if (active) setUnreadCount(res?.unreadCount || 0);
+        })
+        .catch(() => {
+          if (active) setUnreadCount(0);
+        });
+    };
+    refresh();
+    window.addEventListener('qc:notifications', refresh);
     return () => {
       active = false;
+      window.removeEventListener('qc:notifications', refresh);
     };
   }, [user]);
 

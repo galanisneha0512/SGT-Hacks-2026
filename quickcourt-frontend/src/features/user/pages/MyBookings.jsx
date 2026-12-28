@@ -23,6 +23,7 @@ export default function MyBookings() {
   const [cancelTarget, setCancelTarget] = useState(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -68,12 +69,19 @@ export default function MyBookings() {
     try {
       if (cancelTarget.isDemo || String(cancelTarget.bookingId).startsWith('demo-')) {
         cancelDemoBooking(cancelTarget.bookingId, reason.trim() || 'Cancelled by player');
+        setFeedback('Demo booking cancelled.');
       } else {
-        await bookingService.cancel(cancelTarget.bookingId, reason.trim() || 'Cancelled by player');
+        const res = await bookingService.cancel(
+          cancelTarget.bookingId,
+          reason.trim() || 'Cancelled by player'
+        );
+        setFeedback(res?.message || 'Booking cancelled successfully.');
       }
       setCancelTarget(null);
       setReason('');
       await load();
+    } catch (err) {
+      setFeedback(err.message || 'Could not cancel booking.');
     } finally {
       setBusy(false);
     }
@@ -85,6 +93,18 @@ export default function MyBookings() {
       title="My bookings"
       subtitle="Manage upcoming games and see your booking history."
     >
+      {feedback && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-[#c7dbd0] bg-[#eaf3ed] px-4 py-3 text-sm font-medium text-[#18422f]">
+          <span>{feedback}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback('')}
+            className="cursor-pointer text-xs font-bold hover:underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       <div className="mb-5 flex flex-wrap gap-2">
         {TABS.map(([val, label]) => (
           <button

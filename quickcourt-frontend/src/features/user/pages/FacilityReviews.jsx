@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import PageShell from '../../../components/common/PageShell.jsx';
 import Badge from '../../../components/common/Badge.jsx';
@@ -8,6 +8,8 @@ import VenueMapCard from '../../../components/common/VenueMapCard.jsx';
 import { IconStar } from '../../../components/common/Icons.jsx';
 import { useAuth } from '../../../hooks/useAuth.js';
 import { facilityService } from '../../facilities/facilityService.js';
+import { reviewService } from '../../../services/reviewService.js';
+import { bookingService } from '../../../services/bookingService.js';
 import { SAMPLE_SHOWCASE_VENUES, getVenueImage } from '../../../utils/showcaseData.js';
 import {
   addVenueReview,
@@ -31,7 +33,11 @@ export default function FacilityReviews() {
 
   const [facility, setFacility] = useState(demoVenue || null);
   const [loading, setLoading] = useState(!isDemoId);
-  const [reviews, setReviews] = useState(() => getVenueReviews(facilityId));
+  const [isLive, setIsLive] = useState(false);
+  const [reviews, setReviews] = useState(() => (isDemoId ? getVenueReviews(facilityId) : []));
+  const [liveSummary, setLiveSummary] = useState(null);
+  const [eligibleBookings, setEligibleBookings] = useState([]);
+  const [selectedBookingId, setSelectedBookingId] = useState('');
   const [helpfulIds, setHelpfulIds] = useState(() => getHelpfulIds());
   const [starFilter, setStarFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState('NEWEST');
@@ -40,55 +46,99 @@ export default function FacilityReviews() {
   const [rating, setRating] = useState(5);
   const [hoverRating, setHoverRating] = useState(0);
   const [author, setAuthor] = useState(user?.fullName || '');
-  const [courtName, setCourtName] = useState('');
   const [comment, setComment] = useState('');
   const [tags, setTags] = useState(['Clean Courts']);
   const [submittedMsg, setSubmittedMsg] = useState('');
+  const [error, setError] = useState('');
 
-  useEffect(() => {
-    setReviews(getVenueReviews(facilityId));
-    setHelpfulIds(getHelpfulIds());
-    const sync = () => {
-      setReviews(getVenueReviews(facilityId));
-      setHelpfulIds(getHelpfulIds());
-    };
-    window.addEventListener('qc:reviews', sync);
-    return () => window.removeEventListener('qc:reviews', sync);
-  }, [facilityId]);
-
-  useEffect(() => {
+  const loadLive = useCallback(async () => {
     if (isDemoId && demoVenue) {
       setFacility(demoVenue);
-      setCourtName(demoVenue.courts?.[0]?.courtName || '');
+      setReviews(getVenueReviews(facilityId));
+      setIsLive(false);
       setLoading(false);
       return;
     }
-    let active = true;
+
     setLoading(true);
-    facilityService
-      .get(facilityId)
-      .then((fac) => {
-        if (!active) return;
-        setFacility(fac);
-      })
-      .catch(() => {
-        if (active && demoVenue) setFacility(demoVenue);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [facilityId, isDemoId, demoVenue]);
+    setError('');
+    try {
+      const [fac, revRes, myBookings] = await Promise.all([
+        facilityService.get(facilityId),
+        reviewService.byFacility(facilityId, { page: 0, size: 50 }),
+        user ? bookingService.my({ status: 'COMPLETED', page: 0, size: 50 }).catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+      ]);
+      setFacility(fac);
+      setLiveSummary(revRes?.summary || null);
+      setReviews(
+        (revRes?.reviews?.items || []).map((r) => ({
+          reviewId: r.reviewId,
+          author: r.userName || 'Player',
+          initials: (r.userName || 'PL')
+            .split(/\s+/)
+            .map((p) => p[0])
+            .join('')
+            .slice(0, 2)
+            .toUpperCase(),
+          rating: r.rating,
+          comment: r.reviewText || '',
+          createdAt: r.createdAt,
+          courtName: `Booking #${r.bookingId}`,
+          helpfulCount: 0,
+        }))
+      );
+      const matching = (myBookings?.items || []).filter(
+        (b) => String(b.facilityId) === String(facilityId)
+      );
+      setEligibleBookings(matching);
+      if (matching.length > 0) setSelectedBookingId(String(matching[0].bookingId));
+      setIsLive(true);
+    } catch {
+      if (demoVenue) {
+        setFacility(demoVenue);
+        setReviews(getVenueReviews(facilityId));
+      }
+      setIsLive(false);
+    } finally {
+      setLoading(false);
+    }
+  }, [facilityId, isDemoId, demoVenue, user]);
+
+  useEffect(() => {
+    loadLive();
+  }, [loadLive]);
 
   function toggleTag(tag) {
     setTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]));
   }
 
-  function submitReview(e) {
+  async function submitReview(e) {
     e.preventDefault();
     if (!comment.trim()) return;
+    setError('');
+    setSubmittedMsg('');
+
+    if (isLive) {
+      if (!selectedBookingId) {
+        setError('You can submit a verified review after completing a booking at this venue.');
+        return;
+      }
+      try {
+        await reviewService.create({
+          bookingId: Number(selectedBookingId),
+          rating,
+          reviewText: comment.trim(),
+        });
+        setComment('');
+        setRating(5);
+        setSubmittedMsg('Review submitted to database!');
+        await loadLive();
+      } catch (err) {
+        setError(err.message || 'Could not submit review');
+      }
+      return;
+    }
+
     const name = author.trim() || user?.fullName || 'QuickCourt Player';
     const initials = name
       .split(/\s+/)
@@ -96,18 +146,17 @@ export default function FacilityReviews() {
       .join('')
       .slice(0, 2)
       .toUpperCase();
-    const newReview = {
+    const updated = addVenueReview(facilityId, {
       reviewId: `r-${Date.now()}`,
       author: name,
       initials,
       rating,
-      courtName: courtName || facility?.courts?.[0]?.courtName || 'Main Court',
+      courtName: facility?.courts?.[0]?.courtName || 'Main Court',
       comment: comment.trim(),
       tags,
       helpfulCount: 0,
       createdAt: new Date().toISOString(),
-    };
-    const updated = addVenueReview(facilityId, newReview);
+    });
     setReviews(updated);
     setComment('');
     setRating(5);
@@ -116,6 +165,7 @@ export default function FacilityReviews() {
   }
 
   function handleHelpful(reviewId) {
+    if (isLive) return;
     const res = toggleReviewHelpful(facilityId, reviewId);
     setReviews(res.reviews);
     setHelpfulIds(getHelpfulIds());
@@ -124,9 +174,11 @@ export default function FacilityReviews() {
   if (loading) return <Loader label="Loading reviews & map..." />;
 
   const avgRating =
-    reviews.length > 0
-      ? (reviews.reduce((s, r) => s + Number(r.rating || 0), 0) / reviews.length).toFixed(1)
-      : facility?.rating || '4.8';
+    isLive && liveSummary?.reviewCount > 0
+      ? Number(liveSummary.averageRating).toFixed(1)
+      : reviews.length > 0
+        ? (reviews.reduce((s, r) => s + Number(r.rating || 0), 0) / reviews.length).toFixed(1)
+        : facility?.rating || '4.8';
 
   const breakdown = [5, 4, 3, 2, 1].map((star) => {
     const count = reviews.filter((r) => Math.round(r.rating) === star).length;
@@ -164,7 +216,6 @@ export default function FacilityReviews() {
         </div>
       }
     >
-      {/* Venue Summary Strip */}
       {facility && (
         <div className="animate-fade-up surface-card mb-6 flex flex-col gap-4 overflow-hidden sm:flex-row sm:items-center">
           <img
@@ -195,31 +246,23 @@ export default function FacilityReviews() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left: Ratings Breakdown + Write Review + Review List */}
         <div className="min-w-0 space-y-6 lg:col-span-7">
-          {/* Breakdown Card */}
           <div className="animate-fade-up surface-card grid gap-6 p-6 sm:grid-cols-12">
             <div className="flex flex-col items-center justify-center sm:col-span-4 sm:border-r sm:border-[#eef2ef] sm:pr-6">
-              <p className="text-5xl font-extrabold tracking-tight text-[#111814] tabular-nums">
-                {avgRating}
-              </p>
+              <p className="text-5xl font-extrabold tracking-tight text-[#111814] tabular-nums">{avgRating}</p>
               <div className="mt-2 flex items-center gap-0.5 text-amber-500">
                 {[1, 2, 3, 4, 5].map((s) => (
                   <span key={s} className="text-base">{s <= Math.round(Number(avgRating)) ? '★' : '☆'}</span>
                 ))}
               </div>
-              <p className="mt-1 text-xs text-[#66716b]">Based on {reviews.length} player reviews</p>
+              <p className="mt-1 text-xs text-[#66716b]">Based on {reviews.length} reviews</p>
             </div>
-
             <div className="space-y-2 sm:col-span-8">
               {breakdown.map(({ star, count, pct }) => (
                 <div key={star} className="flex items-center gap-3 text-xs">
                   <span className="w-8 font-bold text-[#111814] tabular-nums">{star} ★</span>
                   <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#e8edea]">
-                    <div
-                      className="h-full rounded-full bg-[#18422f] transition-all duration-500"
-                      style={{ width: `${pct}%` }}
-                    />
+                    <div className="h-full rounded-full bg-[#18422f] transition-all duration-500" style={{ width: `${pct}%` }} />
                   </div>
                   <span className="w-8 text-right font-semibold text-[#66716b] tabular-nums">{count}</span>
                 </div>
@@ -227,11 +270,14 @@ export default function FacilityReviews() {
             </div>
           </div>
 
-          {/* Write a Review Form */}
           <form onSubmit={submitReview} className="animate-fade-up surface-card space-y-4 p-6">
             <div>
               <h3 className="text-base font-extrabold text-[#111814]">Write a review</h3>
-              <p className="text-xs text-[#66716b]">Share your experience to help other Mumbai players.</p>
+              <p className="text-xs text-[#66716b]">
+                {isLive
+                  ? 'Verified reviews require a completed booking at this venue.'
+                  : 'Share your experience to help other Mumbai players.'}
+              </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -243,58 +289,59 @@ export default function FacilityReviews() {
                   onMouseLeave={() => setHoverRating(0)}
                   onClick={() => setRating(star)}
                   className="cursor-pointer text-2xl transition hover:scale-115 active:scale-95"
-                  aria-label={`Rate ${star} stars`}
                 >
-                  <span className={(hoverRating || rating) >= star ? 'text-amber-500' : 'text-[#d2dad5]'}>
-                    ★
-                  </span>
+                  <span className={(hoverRating || rating) >= star ? 'text-amber-500' : 'text-[#d2dad5]'}>★</span>
                 </button>
               ))}
               <span className="ml-2 text-xs font-bold text-[#18422f]">{rating} / 5</span>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <input
-                type="text"
-                placeholder="Your name"
-                value={author}
-                onChange={(e) => setAuthor(e.target.value)}
-                className="rounded-xl border border-[#e4e9e6] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#18422f]"
-              />
+            {isLive ? (
               <select
-                value={courtName}
-                onChange={(e) => setCourtName(e.target.value)}
-                className="rounded-xl border border-[#e4e9e6] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#18422f]"
+                value={selectedBookingId}
+                onChange={(e) => setSelectedBookingId(e.target.value)}
+                className="w-full rounded-xl border border-[#e4e9e6] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#18422f]"
               >
-                <option value="">Select court (optional)</option>
-                {(facility?.courts || [{ courtName: 'Main Court' }]).map((c) => (
-                  <option key={c.courtName} value={c.courtName}>
-                    {c.courtName}
-                  </option>
-                ))}
+                {eligibleBookings.length === 0 ? (
+                  <option value="">No completed bookings found for this venue</option>
+                ) : (
+                  eligibleBookings.map((b) => (
+                    <option key={b.bookingId} value={b.bookingId}>
+                      {b.bookingReference} · {b.courtName} ({formatDate(b.startTime)})
+                    </option>
+                  ))
+                )}
               </select>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {TAG_OPTIONS.map((tag) => {
-                const active = tags.includes(tag);
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => toggleTag(tag)}
-                    className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                      active
-                        ? 'border-[#18422f] bg-[#eaf3ed] text-[#18422f]'
-                        : 'border-[#e4e9e6] bg-white text-[#5c6862] hover:bg-[#f7faf8]'
-                    }`}
-                  >
-                    {active ? '✓ ' : '+ '}
-                    {tag}
-                  </button>
-                );
-              })}
-            </div>
+            ) : (
+              <>
+                <input
+                  type="text"
+                  placeholder="Your name"
+                  value={author}
+                  onChange={(e) => setAuthor(e.target.value)}
+                  className="w-full rounded-xl border border-[#e4e9e6] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#18422f]"
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {TAG_OPTIONS.map((tag) => {
+                    const active = tags.includes(tag);
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => toggleTag(tag)}
+                        className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                          active
+                            ? 'border-[#18422f] bg-[#eaf3ed] text-[#18422f]'
+                            : 'border-[#e4e9e6] bg-white text-[#5c6862] hover:bg-[#f7faf8]'
+                        }`}
+                      >
+                        {active ? '✓ ' : '+ '}{tag}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
 
             <textarea
               rows={3}
@@ -305,16 +352,11 @@ export default function FacilityReviews() {
               className="w-full rounded-xl border border-[#e4e9e6] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#18422f]"
             />
 
-            {submittedMsg && (
-              <p className="animate-pop-in text-xs font-bold text-[#18422f]">✓ {submittedMsg}</p>
-            )}
-
-            <Button type="submit" size="sm">
-              Publish review
-            </Button>
+            {error && <p className="text-xs font-semibold text-[#a33333]">{error}</p>}
+            {submittedMsg && <p className="animate-pop-in text-xs font-bold text-[#18422f]">✓ {submittedMsg}</p>}
+            <Button type="submit" size="sm">Publish review</Button>
           </form>
 
-          {/* Filters & Review Cards */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="no-scrollbar inline-flex max-w-full overflow-x-auto rounded-xl border border-[#e4e9e6] bg-[#f7faf8] p-1">
               {[
@@ -328,9 +370,7 @@ export default function FacilityReviews() {
                   type="button"
                   onClick={() => setStarFilter(val)}
                   className={`cursor-pointer whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                    starFilter === val
-                      ? 'bg-[#18422f] text-white'
-                      : 'text-[#5c6862] hover:text-[#111814]'
+                    starFilter === val ? 'bg-[#18422f] text-white' : 'text-[#5c6862] hover:text-[#111814]'
                   }`}
                 >
                   {label}
@@ -374,29 +414,29 @@ export default function FacilityReviews() {
                         <IconStar className="h-3 w-3" /> {r.rating}.0
                       </span>
                     </div>
-
                     <p className="text-sm leading-relaxed text-[#3b4741]">{r.comment}</p>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <div className="flex flex-wrap gap-1.5">
-                        {(r.tags || []).map((t) => (
-                          <span key={t} className="rounded-full bg-[#f4f7f5] px-2.5 py-0.5 text-[11px] font-semibold text-[#5c6862]">
-                            {t}
-                          </span>
-                        ))}
+                    {!isLive && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <div className="flex flex-wrap gap-1.5">
+                          {(r.tags || []).map((t) => (
+                            <span key={t} className="rounded-full bg-[#f4f7f5] px-2.5 py-0.5 text-[11px] font-semibold text-[#5c6862]">
+                              {t}
+                            </span>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleHelpful(r.reviewId)}
+                          className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-bold transition active:scale-95 ${
+                            isHelpful
+                              ? 'border-[#18422f] bg-[#eaf3ed] text-[#18422f]'
+                              : 'border-[#e4e9e6] bg-white text-[#5c6862] hover:bg-[#f7faf8]'
+                          }`}
+                        >
+                          Helpful ({r.helpfulCount || 0})
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleHelpful(r.reviewId)}
-                        className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-bold transition active:scale-95 ${
-                          isHelpful
-                            ? 'border-[#18422f] bg-[#eaf3ed] text-[#18422f]'
-                            : 'border-[#e4e9e6] bg-white text-[#5c6862] hover:bg-[#f7faf8]'
-                        }`}
-                      >
-                        Helpful ({r.helpfulCount || 0})
-                      </button>
-                    </div>
+                    )}
                   </article>
                 );
               })
@@ -404,7 +444,6 @@ export default function FacilityReviews() {
           </div>
         </div>
 
-        {/* Right: Sticky Map Location & Directions */}
         <div className="min-w-0 lg:col-span-5">
           <div className="sticky top-24">
             <VenueMapCard facility={facility || {}} height="h-80" />

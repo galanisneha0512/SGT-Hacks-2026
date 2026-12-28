@@ -21,6 +21,7 @@ export default function ManageBookings() {
   const [data, setData] = useState({ items: [], totalPages: 0, totalItems: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const [selected, setSelected] = useState(null);
   const [payments, setPayments] = useState([]);
@@ -64,11 +65,13 @@ export default function ManageBookings() {
     if (!selected) return;
     setCancelling(true);
     setError('');
+    setNotice('');
     try {
-      await bookingService.cancel(
+      const res = await bookingService.cancel(
         selected.bookingId,
         cancelReason.trim() || 'Cancelled by administrator'
       );
+      setNotice(res?.message || 'Booking cancelled successfully.');
       setSelected(null);
       await load();
     } catch (err) {
@@ -114,6 +117,19 @@ export default function ManageBookings() {
           {data.totalItems ?? 0} bookings
         </span>
       </div>
+
+      {notice && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-[#c7dbd0] bg-[#eaf3ed] px-4 py-3 text-sm font-medium text-[#18422f]">
+          <span>{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice('')}
+            className="cursor-pointer text-xs font-bold hover:underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">

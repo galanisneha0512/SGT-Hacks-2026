@@ -9,6 +9,7 @@ import EmptyState from '../../../components/common/EmptyState.jsx';
 import { useAuth } from '../../../hooks/useAuth.js';
 import { managerService } from '../managerService.js';
 import { FACILITY_STATUS_TONE } from '../../../utils/constants.js';
+import { getFacilityImages } from '../../../utils/clientStore.js';
 
 export default function MyFacilities() {
   const { user } = useAuth();
@@ -86,55 +87,75 @@ export default function MyFacilities() {
         />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {facilities.map((facility) => (
-            <div key={facility.facilityId} className="surface-card flex flex-col justify-between p-5">
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900">{facility.facilityName}</h3>
-                    <p className="text-xs text-slate-500">
-                      {[facility.address, facility.city, facility.state].filter(Boolean).join(', ')}
-                    </p>
+          {facilities.map((facility) => {
+            const imgs = getFacilityImages(facility.facilityId);
+            const cover = imgs.find((i) => i.isCover) || imgs[0];
+            return (
+              <div key={facility.facilityId} className="surface-card flex flex-col justify-between overflow-hidden">
+                {cover && (
+                  <div className="relative h-40 w-full overflow-hidden bg-[#eaf3ed]">
+                    <img
+                      src={cover.url}
+                      alt={facility.facilityName}
+                      className="h-full w-full object-cover"
+                    />
+                    {imgs.length > 1 && (
+                      <span className="absolute bottom-2 right-2 rounded-full bg-black/65 px-2.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-xs">
+                        +{imgs.length - 1} photos
+                      </span>
+                    )}
                   </div>
-                  <Badge tone={FACILITY_STATUS_TONE[facility.approvalStatus] || 'gray'} dot>
-                    {facility.approvalStatus}
-                  </Badge>
-                </div>
-
-                {facility.rejectionReason && (
-                  <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-                    <strong>Rejected:</strong> {facility.rejectionReason} (Editing resubmits for review.)
-                  </p>
                 )}
+                <div className="flex flex-1 flex-col justify-between p-5">
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-base font-bold text-slate-900">{facility.facilityName}</h3>
+                        <p className="text-xs text-slate-500">
+                          {[facility.address, facility.city, facility.state].filter(Boolean).join(', ')}
+                        </p>
+                      </div>
+                      <Badge tone={FACILITY_STATUS_TONE[facility.approvalStatus] || 'gray'} dot>
+                        {facility.approvalStatus}
+                      </Badge>
+                    </div>
 
-                <div className="flex flex-wrap gap-1.5">
-                  {(facility.sports || []).map((s) => (
-                    <Badge key={s.sportId} tone="blue">
-                      {s.sportName}
-                    </Badge>
-                  ))}
+                    {facility.rejectionReason && (
+                      <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+                        <strong>Rejected:</strong> {facility.rejectionReason} (Editing resubmits for review.)
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {(facility.sports || []).map((s) => (
+                        <Badge key={s.sportId} tone="blue">
+                          {s.sportName}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+                    <div className="flex gap-2">
+                      <Link to={`/manager/facilities/${facility.facilityId}/edit`}>
+                        <Button size="sm" variant="secondary">
+                          Edit
+                        </Button>
+                      </Link>
+                      <Link to={`/manager/courts?facilityId=${facility.facilityId}`}>
+                        <Button size="sm" variant="ghost">
+                          Courts
+                        </Button>
+                      </Link>
+                    </div>
+                    <Button size="sm" variant="dangerOutline" onClick={() => setDeleteTarget(facility)}>
+                      Delete
+                    </Button>
+                  </div>
                 </div>
               </div>
-
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
-                <div className="flex gap-2">
-                  <Link to={`/manager/facilities/${facility.facilityId}/edit`}>
-                    <Button size="sm" variant="secondary">
-                      Edit
-                    </Button>
-                  </Link>
-                  <Link to={`/manager/courts?facilityId=${facility.facilityId}`}>
-                    <Button size="sm" variant="ghost">
-                      Courts
-                    </Button>
-                  </Link>
-                </div>
-                <Button size="sm" variant="dangerOutline" onClick={() => setDeleteTarget(facility)}>
-                  Delete
-                </Button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

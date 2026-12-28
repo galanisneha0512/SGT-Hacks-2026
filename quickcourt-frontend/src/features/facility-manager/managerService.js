@@ -18,6 +18,18 @@ export const managerService = {
       method: 'DELETE',
     }),
 
+  // Facility images (matches facility_images table when backend endpoints are enabled)
+  facilityImages: (facilityId) => apiRequest(`/facilities/${facilityId}/images`),
+  addFacilityImage: (facilityId, payload) =>
+    apiRequest(`/facilities/${facilityId}/images`, {
+      method: 'POST',
+      body: payload,
+    }),
+  deleteFacilityImage: (facilityId, imageId) =>
+    apiRequest(`/facilities/${facilityId}/images/${imageId}`, {
+      method: 'DELETE',
+    }),
+
   // Courts
   courts: (facilityId) => apiRequest(`/facilities/${facilityId}/courts`),
   createCourt: (facilityId, data) =>
@@ -56,6 +68,13 @@ export const managerService = {
       method: 'DELETE',
     }),
 
-  // Bookings for owner's facilities
+  // Bookings & analytics for owner's facilities
   bookings: (params) => apiRequest(`/bookings/owner${buildQuery(params)}`),
+  analytics: () => apiRequest('/owner/analytics'),
+  enquiries: () => apiRequest('/enquiries/owner'),
+  respondEnquiry: (enquiryId, payload) =>
+    apiRequest(`/enquiries/${enquiryId}/respond`, {
+      method: 'PATCH',
+      body: payload,
+    }),
 };

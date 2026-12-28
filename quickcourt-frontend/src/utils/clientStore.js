@@ -415,3 +415,33 @@ export function toggleReviewHelpful(facilityId, reviewId) {
   window.dispatchEvent(new CustomEvent('qc:reviews', { detail: id }));
   return { helpful: !has, reviews: store[id] };
 }
+
+const FACILITY_IMAGES_KEY = 'qc_facility_images_v1';
+
+export function getFacilityImages(facilityId) {
+  const store = readJson(FACILITY_IMAGES_KEY, {});
+  return store[String(facilityId)] || [];
+}
+
+export function saveFacilityImages(facilityId, images = []) {
+  const id = String(facilityId);
+  const store = readJson(FACILITY_IMAGES_KEY, {});
+  const normalized = (images || []).map((img, idx) => ({
+    id: img.id || `img-${Date.now()}-${idx}`,
+    url: img.url,
+    name: img.name || `Photo ${idx + 1}`,
+    isCover: Boolean(img.isCover ?? idx === 0),
+    displayOrder: idx,
+  }));
+  if (normalized.length > 0 && !normalized.some((i) => i.isCover)) {
+    normalized[0].isCover = true;
+  }
+  store[id] = normalized;
+  try {
+    localStorage.setItem(FACILITY_IMAGES_KEY, JSON.stringify(store));
+  } catch {
+    // ignore storage quota errors
+  }
+  window.dispatchEvent(new CustomEvent('qc:facility-images', { detail: id }));
+  return normalized;
+}

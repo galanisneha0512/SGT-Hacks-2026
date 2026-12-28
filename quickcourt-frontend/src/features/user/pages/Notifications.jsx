@@ -29,16 +29,27 @@ export default function Notifications() {
     load();
   }, [load]);
 
-  function toggleRead(id) {
+  async function toggleRead(n) {
+    const id = n.notificationId;
+    const willBeRead = !n.read;
     setItems((prev) =>
-      prev.map((n) => (n.notificationId === id ? { ...n, read: !n.read } : n))
+      prev.map((item) => (item.notificationId === id ? { ...item, read: willBeRead } : item))
     );
+    if (willBeRead && !String(id).startsWith('sample-')) {
+      try {
+        await notificationService.markRead(id);
+        window.dispatchEvent(new Event('qc:notifications'));
+      } catch {
+        // ignore if offline
+      }
+    }
   }
 
   async function markAllRead() {
     setItems((prev) => prev.map((n) => ({ ...n, read: true })));
     try {
       await notificationService.markAllRead();
+      window.dispatchEvent(new Event('qc:notifications'));
     } catch {
       // ignore if offline
     }
@@ -91,7 +102,7 @@ export default function Notifications() {
             <button
               key={n.notificationId}
               type="button"
-              onClick={() => toggleRead(n.notificationId)}
+              onClick={() => toggleRead(n)}
               style={{ animationDelay: `${i * 40}ms` }}
               className="animate-fade-up play-card surface-card flex w-full cursor-pointer items-center justify-between gap-4 px-5 py-4 text-left"
             >

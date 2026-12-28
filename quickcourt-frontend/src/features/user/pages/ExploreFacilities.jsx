@@ -57,7 +57,14 @@ export default function ExploreFacilities() {
   useEffect(() => {
     let active = true;
     facilityService
-      .list({ query: filters.query, city: filters.city, sport: filters.sport, page, size: 9 })
+      .list({
+        query: filters.query,
+        city: filters.city,
+        sport: filters.sport,
+        maxPrice: filters.maxPrice || undefined,
+        page,
+        size: 9,
+      })
       .then((res) => {
         if (!active) return;
         setData(res || { items: [], totalPages: 0, totalItems: 0 });
@@ -74,7 +81,7 @@ export default function ExploreFacilities() {
     return () => {
       active = false;
     };
-  }, [filters.query, filters.city, filters.sport, page]);
+  }, [filters.query, filters.city, filters.sport, filters.maxPrice, page]);
 
   const isShowcase = offline || data.items.length === 0;
   const rawItems = isShowcase ? SAMPLE_SHOWCASE_VENUES : data.items;
@@ -102,7 +109,10 @@ export default function ExploreFacilities() {
     ) {
       return false;
     }
-    if (filters.maxPrice && Number(v.pricePerHour || 0) > Number(filters.maxPrice)) {
+    if (
+      filters.maxPrice &&
+      Number(v.startingPrice ?? v.pricePerHour ?? 0) > Number(filters.maxPrice)
+    ) {
       return false;
     }
     if (filters.environment !== 'ALL' && v.environment && v.environment !== filters.environment) {
@@ -115,9 +125,16 @@ export default function ExploreFacilities() {
   });
 
   if (filters.sort === 'rating') {
-    visible = [...visible].sort((a, b) => Number(b.rating || 0) - Number(a.rating || 0));
+    visible = [...visible].sort(
+      (a, b) =>
+        Number(b.averageRating ?? b.rating ?? 0) - Number(a.averageRating ?? a.rating ?? 0)
+    );
   } else if (filters.sort === 'price_asc') {
-    visible = [...visible].sort((a, b) => Number(a.pricePerHour || 0) - Number(b.pricePerHour || 0));
+    visible = [...visible].sort(
+      (a, b) =>
+        Number(a.startingPrice ?? a.pricePerHour ?? 0) -
+        Number(b.startingPrice ?? b.pricePerHour ?? 0)
+    );
   }
 
   const sportNames =
@@ -173,7 +190,10 @@ export default function ExploreFacilities() {
           <span className="text-xs font-bold text-[#111814]">Price</span>
           <select
             value={filters.maxPrice}
-            onChange={(e) => setFilters((p) => ({ ...p, maxPrice: e.target.value }))}
+            onChange={(e) => {
+              setPage(0);
+              setFilters((p) => ({ ...p, maxPrice: e.target.value }));
+            }}
             className="w-full rounded-xl border border-[#e4e9e6] bg-white px-3.5 py-2.5 text-sm text-[#111814] outline-none focus:border-[#18422f] focus:ring-2 focus:ring-[#e5f0ea]"
           >
             <option value="">Any price</option>

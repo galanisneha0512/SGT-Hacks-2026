@@ -18,6 +18,7 @@ export default function ManageBookings() {
   const [data, setData] = useState({ items: [], totalPages: 0, totalItems: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     if (!user?.userId) return;
@@ -46,8 +47,10 @@ export default function ManageBookings() {
 
   async function cancelBooking(bookingId) {
     setError('');
+    setNotice('');
     try {
-      await bookingService.cancel(bookingId, 'Cancelled by facility owner');
+      const res = await bookingService.cancel(bookingId, 'Cancelled by facility owner');
+      setNotice(res?.message || 'Booking cancelled successfully.');
       await load();
     } catch (err) {
       setError(err.message || 'Failed to cancel booking');
@@ -97,6 +100,19 @@ export default function ManageBookings() {
           <option value="CANCELLED">Cancelled</option>
         </select>
       </div>
+
+      {notice && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-[#c7dbd0] bg-[#eaf3ed] px-4 py-3 text-sm font-medium text-[#18422f]">
+          <span>{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice('')}
+            className="cursor-pointer text-xs font-bold hover:underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
