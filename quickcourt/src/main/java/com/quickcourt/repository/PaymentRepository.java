@@ -1,5 +1,6 @@
 package com.quickcourt.repository;
 
+import com.quickcourt.dto.AdminPaymentResponse;
 import com.quickcourt.model.Payment;
 import com.quickcourt.model.PaymentMethod;
 import com.quickcourt.model.PaymentRecordStatus;
@@ -14,6 +15,7 @@ import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -107,5 +109,88 @@ public class PaymentRepository {
         return jdbcTemplate.query(sql, ps -> ps.setLong(1, bookingId), PAYMENT_ROW_MAPPER)
                 .stream()
                 .findFirst();
+    }
+
+    public List<AdminPaymentResponse> findForAdmin(
+            PaymentRecordStatus status,
+            PaymentMethod method,
+            int page,
+            int size
+    ) {
+        StringBuilder sql = new StringBuilder("""
+            SELECT
+                p.payment_id,
+                p.booking_id,
+                b.booking_reference,
+                u.full_name AS user_name,
+                u.email AS user_email,
+                f.facility_name,
+                c.court_name,
+                p.transaction_reference,
+                p.payment_type,
+                p.payment_method,
+                p.amount,
+                p.payment_status,
+                p.payment_provider,
+                p.paid_at,
+                p.created_at
+            FROM payments p
+            INNER JOIN bookings b ON b.booking_id = p.booking_id
+            INNER JOIN users u ON u.user_id = b.user_id
+            INNER JOIN courts c ON c.court_id = b.court_id
+            INNER JOIN facilities f ON f.facility_id = c.facility_id
+            WHERE p.active_yn = 1
+            """);
+        List<Object> params = new ArrayList<>();
+        appendAdminPaymentFilters(sql, params, status, method);
+        sql.append(" ORDER BY p.created_at DESC, p.payment_id DESC LIMIT ? OFFSET ?");
+        params.add(size);
+        params.add(page * size);
+
+        return jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
+            Timestamp paidAt = rs.getTimestamp("paid_at");
+            Timestamp createdAt = rs.getTimestamp("created_at");
+            return new AdminPaymentResponse(
+                    rs.getLong("payment_id"),
+                    rs.getLong("booking_id"),
+                    rs.getString("booking_reference"),
+                    rs.getString("user_name"),
+                    rs.getString("user_email"),
+                    rs.getString("facility_name"),
+                    rs.getString("court_name"),
+                    rs.getString("transaction_reference"),
+                    PaymentType.valueOf(rs.getString("payment_type")),
+                    PaymentMethod.valueOf(rs.getString("payment_method")),
+                    rs.getBigDecimal("amount"),
+                    PaymentRecordStatus.valueOf(rs.getString("payment_status")),
+                    rs.getString("payment_provider"),
+                    paidAt != null ? paidAt.toLocalDateTime() : null,
+                    createdAt != null ? createdAt.toLocalDateTime() : null
+            );
+        }, params.toArray());
+    }
+
+    public long countForAdmin(PaymentRecordStatus status, PaymentMethod method) {
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM payments p WHERE p.active_yn = 1");
+        List<Object> params = new ArrayList<>();
+        appendAdminPaymentFilters(sql, params, status, method);
+        Long count = jdbcTemplate.queryForObject(sql.toString(), Long.class, params.toArray());
+        return count != null ? count : 0L;
+    }
+
+    private void appendAdminPaymentFilters(
+            StringBuilder sql,
+            List<Object> params,
+            PaymentRecordStatus status,
+            PaymentMethod method
+    ) {
+        if (status != null) {
+            sql.append(" AND p.payment_status = ?");
+            params.add(status.name());
+        }
+        if (method != null) {
+            sql.append(" AND p.payment_method = ?");
+            params.add(method.name());
+        }
     }
 }

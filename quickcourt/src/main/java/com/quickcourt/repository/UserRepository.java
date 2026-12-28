@@ -1,5 +1,6 @@
 package com.quickcourt.repository;
 
+import com.quickcourt.dto.AdminUserResponse;
 import com.quickcourt.model.User;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -8,6 +9,9 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.PreparedStatement;
 import java.sql.Statement;
+import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -119,5 +123,91 @@ public class UserRepository {
                 user.getPhone(),
                 user.getRole()
         );
+    }
+
+    public List<AdminUserResponse> findForAdmin(String role, Boolean active, String query, int page, int size) {
+        StringBuilder sql = new StringBuilder("""
+            SELECT user_id, full_name, email, phone, role, skill_level, active_yn, created_at, updated_at
+            FROM users
+            WHERE 1 = 1
+            """);
+        List<Object> params = new ArrayList<>();
+        appendAdminFilters(sql, params, role, active, query);
+        sql.append(" ORDER BY created_at DESC, user_id DESC LIMIT ? OFFSET ?");
+        params.add(size);
+        params.add(page * size);
+
+        return jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
+            Timestamp createdAt = rs.getTimestamp("created_at");
+            Timestamp updatedAt = rs.getTimestamp("updated_at");
+            return new AdminUserResponse(
+                    rs.getLong("user_id"),
+                    rs.getString("full_name"),
+                    rs.getString("email"),
+                    rs.getString("phone"),
+                    rs.getString("role"),
+                    rs.getString("skill_level"),
+                    rs.getInt("active_yn") == 1,
+                    createdAt != null ? createdAt.toLocalDateTime() : null,
+                    updatedAt != null ? updatedAt.toLocalDateTime() : null
+            );
+        }, params.toArray());
+    }
+
+    public long countForAdmin(String role, Boolean active, String query) {
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM users WHERE 1 = 1");
+        List<Object> params = new ArrayList<>();
+        appendAdminFilters(sql, params, role, active, query);
+        Long count = jdbcTemplate.queryForObject(sql.toString(), Long.class, params.toArray());
+        return count != null ? count : 0L;
+    }
+
+    public Optional<AdminUserResponse> findAdminUserById(Long userId) {
+        String sql = """
+            SELECT user_id, full_name, email, phone, role, skill_level, active_yn, created_at, updated_at
+            FROM users
+            WHERE user_id = ?
+            """;
+        return jdbcTemplate.query(sql, (rs, rowNum) -> {
+            Timestamp createdAt = rs.getTimestamp("created_at");
+            Timestamp updatedAt = rs.getTimestamp("updated_at");
+            return new AdminUserResponse(
+                    rs.getLong("user_id"),
+                    rs.getString("full_name"),
+                    rs.getString("email"),
+                    rs.getString("phone"),
+                    rs.getString("role"),
+                    rs.getString("skill_level"),
+                    rs.getInt("active_yn") == 1,
+                    createdAt != null ? createdAt.toLocalDateTime() : null,
+                    updatedAt != null ? updatedAt.toLocalDateTime() : null
+            );
+        }, userId).stream().findFirst();
+    }
+
+    public int updateActiveStatus(Long userId, boolean active) {
+        return jdbcTemplate.update(
+                "UPDATE users SET active_yn = ? WHERE user_id = ?",
+                active ? 1 : 0,
+                userId
+        );
+    }
+
+    private void appendAdminFilters(StringBuilder sql, List<Object> params, String role, Boolean active, String query) {
+        if (role != null && !role.isBlank()) {
+            sql.append(" AND role = ?");
+            params.add(role.trim().toUpperCase());
+        }
+        if (active != null) {
+            sql.append(" AND active_yn = ?");
+            params.add(active ? 1 : 0);
+        }
+        if (query != null && !query.isBlank()) {
+            String like = "%" + query.trim().toLowerCase() + "%";
+            sql.append(" AND (LOWER(full_name) LIKE ? OR LOWER(email) LIKE ? OR COALESCE(phone, '') LIKE ?)");
+            params.add(like);
+            params.add(like);
+            params.add(like);
+        }
     }
 }

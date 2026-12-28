@@ -9,7 +9,10 @@ version = '0.0.1-SNAPSHOT'
 
 java {
 	toolchain {
-		languageVersion = JavaLanguageVersion.of(21)
+		// Supports JDK 21 (team default) and newer installed JDKs such as JDK 25
+		languageVersion = JavaLanguageVersion.of(
+			Math.max(21, Integer.parseInt(JavaVersion.current().majorVersion))
+		)
 	}
 }
 
