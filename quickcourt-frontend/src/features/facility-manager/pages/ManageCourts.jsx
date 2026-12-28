@@ -170,7 +170,7 @@ export default function ManageCourts() {
                 setSelectedFacilityId(e.target.value);
                 setSearchParams({ facilityId: e.target.value }, { replace: true });
               }}
-              className="min-w-[240px] rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-brand-500"
+              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-brand-500 sm:w-auto sm:min-w-[240px]"
             >
               {facilities.map((f) => (
                 <option key={f.facilityId} value={f.facilityId}>

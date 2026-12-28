@@ -148,11 +148,11 @@ export default function AdminDashboard() {
           <StatusDonutChart
             centerLabel="Venues"
             segments={[
-              { label: 'Approved', value: facilities.approved ?? 0, color: '#10b981' },
-              { label: 'Pending', value: facilities.pending ?? 0, color: '#f59e0b' },
-              { label: 'Rejected', value: facilities.rejected ?? 0, color: '#f43f5e' },
-              { label: 'Draft', value: facilities.draft ?? 0, color: '#94a3b8' },
-              { label: 'Inactive', value: facilities.inactive ?? 0, color: '#64748b' },
+              { label: 'Approved', value: facilities.approved ?? 0, color: '#18422f' },
+              { label: 'Pending', value: facilities.pending ?? 0, color: '#c2821e' },
+              { label: 'Rejected', value: facilities.rejected ?? 0, color: '#b83d3d' },
+              { label: 'Draft', value: facilities.draft ?? 0, color: '#9aa59f' },
+              { label: 'Inactive', value: facilities.inactive ?? 0, color: '#5c6862' },
             ]}
           />
         </div>

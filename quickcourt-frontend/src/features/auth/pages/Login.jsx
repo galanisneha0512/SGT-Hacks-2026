@@ -32,16 +32,16 @@ export default function Login() {
   }
 
   return (
-    <div className="rounded-3xl border border-slate-200/80 bg-white p-8 shadow-xl shadow-slate-900/5">
+    <div className="rounded-[20px] border border-[#e4e9e6] bg-white p-8 shadow-sm">
       <div className="mb-6">
-        <span className="inline-flex items-center rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
+        <span className="inline-flex items-center rounded-full bg-[#eaf3ed] px-3 py-1 text-xs font-bold text-[#18422f]">
           Welcome back
         </span>
-        <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
+        <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#111814]">
           Sign in to QuickCourt
         </h1>
-        <p className="mt-1.5 text-sm text-slate-500">
-          Book courts, manage your venues, or oversee the platform.
+        <p className="mt-1.5 text-sm text-[#66716b]">
+          Book courts, manage your venues, or access the admin console.
         </p>
       </div>
 
@@ -66,7 +66,7 @@ export default function Login() {
         />
 
         {error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+          <div className="rounded-xl border border-rose-200 bg-[#fceeee] px-3.5 py-2.5 text-sm text-[#a33333]">
             {error}
           </div>
         )}
@@ -76,11 +76,11 @@ export default function Login() {
         </Button>
       </form>
 
-      <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-5 text-sm">
-        <Link className="font-medium text-slate-500 hover:text-slate-900" to="/forgot-password">
+      <div className="mt-6 flex items-center justify-between border-t border-[#eef2ef] pt-5 text-sm">
+        <Link className="font-medium text-[#66716b] hover:text-[#111814]" to="/forgot-password">
           Forgot password?
         </Link>
-        <Link className="font-semibold text-brand-600 hover:text-brand-700" to="/register">
+        <Link className="font-bold text-[#18422f] hover:underline" to="/register">
           Create account →
         </Link>
       </div>
