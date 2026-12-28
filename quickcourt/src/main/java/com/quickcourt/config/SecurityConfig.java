@@ -144,6 +144,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
 
                         // Owner/Admin management routes
+                        .requestMatchers("/api/owner/**").hasAnyRole("OWNER", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/facilities/owner/**", "/api/bookings/owner", "/api/enquiries/owner")
                                 .hasAnyRole("OWNER", "ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/facilities", "/api/facilities/*/courts", "/api/courts/*/blocks")

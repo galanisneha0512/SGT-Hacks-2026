@@ -4,9 +4,11 @@ import com.quickcourt.dto.FacilityApprovalRequest;
 import com.quickcourt.dto.FacilityResponse;
 import com.quickcourt.dto.PagedResponse;
 import com.quickcourt.model.FacilityStatus;
+import com.quickcourt.security.CustomUserDetails;
 import com.quickcourt.service.FacilityService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -39,8 +41,10 @@ public class AdminFacilityController {
     @PatchMapping("/{facilityId}/status")
     public ResponseEntity<FacilityResponse> reviewFacility(
             @PathVariable Long facilityId,
-            @Valid @RequestBody FacilityApprovalRequest request
+            @Valid @RequestBody FacilityApprovalRequest request,
+            @AuthenticationPrincipal CustomUserDetails admin
     ) {
+        request.setAdminId(admin.getUserId());
         return ResponseEntity.ok(facilityService.reviewFacility(facilityId, request));
     }
 }

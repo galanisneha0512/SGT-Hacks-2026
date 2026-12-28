@@ -439,6 +439,47 @@ public class FacilityRepository {
                 ));
             }
         });
+
+        String priceSql = """
+            SELECT facility_id, MIN(price_per_slot) AS min_price
+            FROM courts
+            WHERE active_yn = 1
+              AND facility_id IN (""" + placeholders + """
+            )
+            GROUP BY facility_id
+            """;
+
+        jdbcTemplate.query(priceSql, ps -> {
+            for (int i = 0; i < ids.size(); i++) {
+                ps.setLong(i + 1, ids.get(i));
+            }
+        }, rs -> {
+            Facility f = byId.get(rs.getLong("facility_id"));
+            if (f != null) {
+                f.setStartingPrice(rs.getBigDecimal("min_price"));
+            }
+        });
+
+        String ratingSql = """
+            SELECT facility_id, ROUND(AVG(rating), 2) AS avg_rating, COUNT(*) AS review_count
+            FROM reviews
+            WHERE active_yn = 1
+              AND facility_id IN (""" + placeholders + """
+            )
+            GROUP BY facility_id
+            """;
+
+        jdbcTemplate.query(ratingSql, ps -> {
+            for (int i = 0; i < ids.size(); i++) {
+                ps.setLong(i + 1, ids.get(i));
+            }
+        }, rs -> {
+            Facility f = byId.get(rs.getLong("facility_id"));
+            if (f != null) {
+                f.setAverageRating(rs.getDouble("avg_rating"));
+                f.setReviewCount(rs.getLong("review_count"));
+            }
+        });
     }
 
     private PreparedStatementSetter setterFor(List<Object> params) {

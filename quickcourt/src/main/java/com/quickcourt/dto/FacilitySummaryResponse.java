@@ -4,6 +4,7 @@ import com.quickcourt.model.Facility;
 import com.quickcourt.model.FacilityStatus;
 import com.quickcourt.model.SportInfo;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 public record FacilitySummaryResponse(
@@ -13,7 +14,10 @@ public record FacilitySummaryResponse(
         String state,
         String address,
         FacilityStatus approvalStatus,
-        List<SportInfo> sports
+        List<SportInfo> sports,
+        BigDecimal startingPrice,
+        Double averageRating,
+        Long reviewCount
 ) {
     public static FacilitySummaryResponse from(Facility f) {
         return new FacilitySummaryResponse(
@@ -23,7 +27,10 @@ public record FacilitySummaryResponse(
                 f.getState(),
                 f.getAddress(),
                 f.getApprovalStatus(),
-                f.getSports()
+                f.getSports(),
+                f.getStartingPrice(),
+                f.getAverageRating() != null ? f.getAverageRating() : 0.0,
+                f.getReviewCount() != null ? f.getReviewCount() : 0L
         );
     }
 }

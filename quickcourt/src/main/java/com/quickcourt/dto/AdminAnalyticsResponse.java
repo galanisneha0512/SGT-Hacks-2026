@@ -10,7 +10,8 @@ public record AdminAnalyticsResponse(
         RevenueStats revenue,
         List<MonthlyMetric> monthlySeries,
         List<SportMetric> bookingsBySport,
-        List<TopFacilityMetric> topFacilities
+        List<TopFacilityMetric> topFacilities,
+        List<PeakHourMetric> peakHours
 ) {
     public record UserStats(
             long totalUsers,
@@ -41,6 +42,7 @@ public record AdminAnalyticsResponse(
     public record RevenueStats(
             BigDecimal totalRevenue,
             BigDecimal totalRefunded,
+            BigDecimal pendingRefunds,
             BigDecimal netRevenue,
             long successfulPayments,
             long failedPayments
@@ -64,5 +66,19 @@ public record AdminAnalyticsResponse(
             String city,
             long bookings,
             BigDecimal revenue
+    ) {}
+
+    public record PeakHourMetric(
+            int hour,
+            long bookings
+    ) {}
+
+    public record OwnerAnalyticsResponse(
+            FacilityStats facilities,
+            BookingStats bookings,
+            RevenueStats revenue,
+            List<MonthlyMetric> monthlySeries,
+            List<PeakHourMetric> peakHours,
+            List<TopFacilityMetric> topFacilities
     ) {}
 }

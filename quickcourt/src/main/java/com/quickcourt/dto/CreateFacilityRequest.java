@@ -14,8 +14,7 @@ import java.util.List;
 @Data
 public class CreateFacilityRequest {
 
-    // TODO: Remove from request body once JWT/session authentication is wired in
-    @NotNull(message = "Owner ID is required")
+    // Optional legacy field; server always uses the authenticated session user
     private Long ownerId;
 
     @NotBlank(message = "Facility name is required")

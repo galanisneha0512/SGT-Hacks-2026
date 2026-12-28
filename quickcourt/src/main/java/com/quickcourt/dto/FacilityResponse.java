@@ -25,6 +25,9 @@ public record FacilityResponse(
         Long approvedBy,
         LocalDateTime approvedAt,
         List<SportInfo> sports,
+        BigDecimal startingPrice,
+        Double averageRating,
+        Long reviewCount,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {
@@ -46,6 +49,9 @@ public record FacilityResponse(
                 f.getApprovedBy(),
                 f.getApprovedAt(),
                 f.getSports(),
+                f.getStartingPrice(),
+                f.getAverageRating() != null ? f.getAverageRating() : 0.0,
+                f.getReviewCount() != null ? f.getReviewCount() : 0L,
                 f.getCreatedAt(),
                 f.getUpdatedAt()
         );

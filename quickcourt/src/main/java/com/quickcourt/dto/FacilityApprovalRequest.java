@@ -8,8 +8,7 @@ import lombok.Data;
 @Data
 public class FacilityApprovalRequest {
 
-    // TODO: Remove from request body once JWT/session authentication is wired in
-    @NotNull(message = "Admin ID is required")
+    // Optional legacy field; server always uses the authenticated admin user
     private Long adminId;
 
     @NotNull(message = "Approval status is required")

@@ -10,8 +10,7 @@ import java.util.List;
 @Data
 public class CourtHoursBulkRequest {
 
-    // TODO: Remove once JWT/session authentication is wired in
-    @NotNull(message = "Owner ID is required")
+    // Optional legacy field; server always uses the authenticated session user
     private Long ownerId;
 
     @NotEmpty(message = "At least one day schedule is required")

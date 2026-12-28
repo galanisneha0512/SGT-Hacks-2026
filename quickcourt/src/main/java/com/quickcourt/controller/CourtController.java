@@ -8,11 +8,13 @@ import com.quickcourt.dto.CreateCourtBlockRequest;
 import com.quickcourt.dto.CreateCourtRequest;
 import com.quickcourt.dto.SlotAvailabilityResponse;
 import com.quickcourt.dto.UpdateCourtRequest;
+import com.quickcourt.security.CustomUserDetails;
 import com.quickcourt.service.CourtService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -42,8 +44,10 @@ public class CourtController {
     @PostMapping("/facilities/{facilityId}/courts")
     public ResponseEntity<CourtResponse> createCourt(
             @PathVariable Long facilityId,
-            @Valid @RequestBody CreateCourtRequest request
+            @Valid @RequestBody CreateCourtRequest request,
+            @AuthenticationPrincipal CustomUserDetails user
     ) {
+        request.setOwnerId(user.getUserId());
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(courtService.createCourt(facilityId, request));
@@ -64,17 +68,20 @@ public class CourtController {
     @PutMapping("/courts/{courtId}")
     public ResponseEntity<CourtResponse> updateCourt(
             @PathVariable Long courtId,
-            @Valid @RequestBody UpdateCourtRequest request
+            @Valid @RequestBody UpdateCourtRequest request,
+            @AuthenticationPrincipal CustomUserDetails user
     ) {
+        request.setOwnerId(user.getUserId());
         return ResponseEntity.ok(courtService.updateCourt(courtId, request));
     }
 
     @DeleteMapping("/courts/{courtId}")
     public ResponseEntity<Map<String, String>> deleteCourt(
             @PathVariable Long courtId,
-            @RequestParam Long ownerId
+            @RequestParam(required = false) Long ownerId,
+            @AuthenticationPrincipal CustomUserDetails user
     ) {
-        courtService.deleteCourt(courtId, ownerId);
+        courtService.deleteCourt(courtId, user.getUserId());
         return ResponseEntity.ok(Map.of("message", "Court deleted successfully"));
     }
 
@@ -82,8 +89,10 @@ public class CourtController {
     @PutMapping("/courts/{courtId}/hours")
     public ResponseEntity<List<CourtHourResponse>> saveCourtHours(
             @PathVariable Long courtId,
-            @Valid @RequestBody CourtHoursBulkRequest request
+            @Valid @RequestBody CourtHoursBulkRequest request,
+            @AuthenticationPrincipal CustomUserDetails user
     ) {
+        request.setOwnerId(user.getUserId());
         return ResponseEntity.ok(courtService.saveCourtHours(courtId, request));
     }
 
@@ -96,8 +105,10 @@ public class CourtController {
     @PostMapping("/courts/{courtId}/blocks")
     public ResponseEntity<CourtBlockResponse> createBlock(
             @PathVariable Long courtId,
-            @Valid @RequestBody CreateCourtBlockRequest request
+            @Valid @RequestBody CreateCourtBlockRequest request,
+            @AuthenticationPrincipal CustomUserDetails user
     ) {
+        request.setOwnerId(user.getUserId());
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(courtService.createBlock(courtId, request));
@@ -116,9 +127,10 @@ public class CourtController {
     public ResponseEntity<Map<String, String>> deleteBlock(
             @PathVariable Long courtId,
             @PathVariable Long blockId,
-            @RequestParam Long ownerId
+            @RequestParam(required = false) Long ownerId,
+            @AuthenticationPrincipal CustomUserDetails user
     ) {
-        courtService.deleteBlock(courtId, blockId, ownerId);
+        courtService.deleteBlock(courtId, blockId, user.getUserId());
         return ResponseEntity.ok(Map.of("message", "Maintenance block removed"));
     }
 

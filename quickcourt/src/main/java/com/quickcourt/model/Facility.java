@@ -33,4 +33,7 @@ public class Facility {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private List<SportInfo> sports = new ArrayList<>();
+    private BigDecimal startingPrice;
+    private Double averageRating;
+    private Long reviewCount;
 }

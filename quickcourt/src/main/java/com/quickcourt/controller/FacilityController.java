@@ -5,10 +5,13 @@ import com.quickcourt.dto.FacilityResponse;
 import com.quickcourt.dto.FacilitySummaryResponse;
 import com.quickcourt.dto.PagedResponse;
 import com.quickcourt.dto.UpdateFacilityRequest;
+import com.quickcourt.exception.ForbiddenOperationException;
+import com.quickcourt.security.CustomUserDetails;
 import com.quickcourt.service.FacilityService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -34,8 +38,10 @@ public class FacilityController {
 
     @PostMapping
     public ResponseEntity<FacilityResponse> createFacility(
-            @Valid @RequestBody CreateFacilityRequest request
+            @Valid @RequestBody CreateFacilityRequest request,
+            @AuthenticationPrincipal CustomUserDetails user
     ) {
+        request.setOwnerId(user.getUserId());
         FacilityResponse response = facilityService.createFacility(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -46,8 +52,8 @@ public class FacilityController {
             @RequestParam(required = false) String city,
             @RequestParam(required = false) String sport,
             @RequestParam(required = false) Long sportId,
-            @RequestParam(required = false) java.math.BigDecimal minPrice,
-            @RequestParam(required = false) java.math.BigDecimal maxPrice,
+            @RequestParam(required = false) BigDecimal minPrice,
+            @RequestParam(required = false) BigDecimal maxPrice,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size
     ) {
@@ -65,26 +71,33 @@ public class FacilityController {
 
     @GetMapping("/owner/{ownerId}")
     public ResponseEntity<List<FacilityResponse>> getOwnerFacilities(
-            @PathVariable Long ownerId
+            @PathVariable Long ownerId,
+            @AuthenticationPrincipal CustomUserDetails user
     ) {
+        boolean isAdmin = "ADMIN".equalsIgnoreCase(user.getRole());
+        if (!isAdmin && !user.getUserId().equals(ownerId)) {
+            throw new ForbiddenOperationException("You can only view your own facilities");
+        }
         return ResponseEntity.ok(facilityService.getFacilitiesByOwner(ownerId));
     }
 
     @PutMapping("/{facilityId}")
     public ResponseEntity<FacilityResponse> updateFacility(
             @PathVariable Long facilityId,
-            @Valid @RequestBody UpdateFacilityRequest request
+            @Valid @RequestBody UpdateFacilityRequest request,
+            @AuthenticationPrincipal CustomUserDetails user
     ) {
+        request.setOwnerId(user.getUserId());
         return ResponseEntity.ok(facilityService.updateFacility(facilityId, request));
     }
 
-    // TODO: Replace ownerId query param with authenticated principal once JWT/RBAC is added
     @DeleteMapping("/{facilityId}")
     public ResponseEntity<Map<String, String>> deleteFacility(
             @PathVariable Long facilityId,
-            @RequestParam Long ownerId
+            @RequestParam(required = false) Long ownerId,
+            @AuthenticationPrincipal CustomUserDetails user
     ) {
-        facilityService.deleteFacility(facilityId, ownerId);
+        facilityService.deleteFacility(facilityId, user.getUserId());
         return ResponseEntity.ok(Map.of("message", "Facility deleted successfully"));
     }
 }
