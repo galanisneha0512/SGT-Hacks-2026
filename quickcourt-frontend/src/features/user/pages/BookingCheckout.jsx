@@ -60,6 +60,7 @@ export default function BookingCheckout() {
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState('');
   const [receipt, setReceipt] = useState(null);
+  const [secondsLeft, setSecondsLeft] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -108,6 +109,40 @@ export default function BookingCheckout() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // 5-minute countdown driven by backend booking.createdAt (survives page refresh)
+  useEffect(() => {
+    if (!booking || booking.bookingStatus !== 'PENDING' || booking.paymentStatus === 'PAID') {
+      setSecondsLeft(null);
+      return;
+    }
+
+    const HOLD_MS = 5 * 60 * 1000;
+    const createdMs = booking.createdAt ? new Date(booking.createdAt).getTime() : NaN;
+    const expiresAt = Number.isFinite(createdMs) ? createdMs + HOLD_MS : Date.now() + HOLD_MS;
+
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+      setSecondsLeft(remaining);
+      return remaining;
+    };
+
+    const initial = tick();
+    if (initial <= 0) {
+      if (!isDemo) load();
+      return;
+    }
+
+    const timer = setInterval(() => {
+      const rem = tick();
+      if (rem <= 0) {
+        clearInterval(timer);
+        if (!isDemo) load();
+      }
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [booking?.bookingId, booking?.bookingStatus, booking?.paymentStatus, booking?.createdAt, isDemo, load]);
 
   const baseAmount = Number(booking?.baseAmount ?? booking?.finalAmount ?? 0);
   const promoDiscount = appliedPromo
@@ -238,12 +273,20 @@ export default function BookingCheckout() {
     );
   }
 
+  const isTimerExpired = secondsLeft === 0;
   const isExpiredOrCancelled =
-    booking.bookingStatus === 'EXPIRED' || booking.bookingStatus === 'CANCELLED';
+    booking.bookingStatus === 'EXPIRED' ||
+    booking.bookingStatus === 'CANCELLED' ||
+    (booking.bookingStatus === 'PENDING' && isTimerExpired);
   const isConfirmedDone =
     Boolean(receipt) ||
     booking.paymentStatus === 'PAID' ||
     (booking.paymentMethod === 'CASH' && booking.bookingStatus === 'CONFIRMED');
+
+  const mm = secondsLeft !== null ? String(Math.floor(secondsLeft / 60)).padStart(2, '0') : '05';
+  const ss = secondsLeft !== null ? String(secondsLeft % 60).padStart(2, '0') : '00';
+  const timerPct = secondsLeft !== null ? Math.min(100, Math.max(0, (secondsLeft / 300) * 100)) : 100;
+  const timerUrgent = secondsLeft !== null && secondsLeft <= 60;
 
   return (
     <PageShell
@@ -269,7 +312,7 @@ export default function BookingCheckout() {
           {isExpiredOrCancelled && !isConfirmedDone ? (
             <div className="animate-pop-in surface-card space-y-4 border-rose-200 bg-[#fceeee] p-8 text-center">
               <h2 className="text-xl font-bold text-[#a33333]">
-                This booking is {booking.bookingStatus}
+                This booking is {isTimerExpired ? 'EXPIRED' : booking.bookingStatus}
               </h2>
               <p className="mx-auto max-w-md text-sm text-[#66716b]">
                 {booking.cancellationReason ||
@@ -332,6 +375,31 @@ export default function BookingCheckout() {
             </div>
           ) : (
             <form onSubmit={payNow} className="animate-fade-up surface-card space-y-5 p-4 sm:space-y-6 sm:p-6">
+              {secondsLeft !== null && (
+                <div
+                  className={`rounded-2xl border p-3.5 transition-colors ${
+                    timerUrgent
+                      ? 'border-rose-300 bg-[#fceeee] text-[#a33333]'
+                      : 'border-[#cde2d6] bg-[#eaf3ed] text-[#18422f]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+                    <span>Complete payment to lock your slot</span>
+                    <span className={`font-mono text-sm font-bold tabular-nums ${timerUrgent ? 'animate-pulse-soft' : ''}`}>
+                      {mm}:{ss} left
+                    </span>
+                  </div>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/70">
+                    <div
+                      className={`h-full rounded-full transition-all duration-1000 ease-linear ${
+                        timerUrgent ? 'bg-rose-600' : 'bg-[#18422f]'
+                      }`}
+                      style={{ width: `${timerPct}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
               <div>
                 <h2 className="text-lg font-extrabold text-[#111814]">Select payment method</h2>
                 <p className="text-xs text-[#66716b]">

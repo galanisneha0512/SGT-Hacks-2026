@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { IconHeart, IconPin, IconStar } from '../common/Icons.jsx';
 import { getVenueBadge, getVenueImage } from '../../utils/showcaseData.js';
 import { getFavorites, toggleFavorite } from '../../utils/clientStore.js';
 
 export default function FacilityCard({ facility = {}, index = 0, layout = 'grid' }) {
+  const navigate = useNavigate();
   const id = String(facility.facilityId);
   const sports = facility.sports || [];
   const primarySport = sports[0]?.sportName || 'Multi-sport';
-  const imgSrc = getVenueImage(facility);
+  const imgSrc = facility.coverImageUrl || getVenueImage(facility);
   const badgeText = getVenueBadge(facility, index);
   const hasLiveRating =
     facility.averageRating != null && Number(facility.averageRating) > 0;
@@ -31,6 +32,17 @@ export default function FacilityCard({ facility = {}, index = 0, layout = 'grid'
     return () => window.removeEventListener('qc:favorites', sync);
   }, [id]);
 
+  function openVenue() {
+    navigate(targetUrl);
+  }
+
+  function onCardKeyDown(e) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openVenue();
+    }
+  }
+
   function onToggleFavorite(e) {
     e.preventDefault();
     e.stopPropagation();
@@ -42,14 +54,20 @@ export default function FacilityCard({ facility = {}, index = 0, layout = 'grid'
 
   if (layout === 'list') {
     return (
-      <article className="play-card group flex flex-col overflow-hidden rounded-2xl border border-[#e4e9e6] bg-white sm:flex-row">
-        <Link
-          to={targetUrl}
-          className="relative block h-48 w-full shrink-0 overflow-hidden bg-[#eaf3ed] sm:h-auto sm:w-64"
-        >
+      <article
+        role="link"
+        tabIndex={0}
+        onClick={openVenue}
+        onKeyDown={onCardKeyDown}
+        className="play-card group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-[#e4e9e6] bg-white sm:flex-row"
+      >
+        <div className="relative block h-48 w-full shrink-0 overflow-hidden bg-[#eaf3ed] sm:h-auto sm:w-64">
           <img
             src={imgSrc}
             alt={facility.facilityName}
+            onError={(e) => {
+              e.currentTarget.src = getVenueImage(facility);
+            }}
             className="h-full w-full object-cover transition duration-500 ease-out group-hover:scale-[1.07]"
           />
           <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[#111814] shadow-xs backdrop-blur-xs">
@@ -65,16 +83,17 @@ export default function FacilityCard({ facility = {}, index = 0, layout = 'grid'
           >
             <IconHeart className="h-4 w-4" filled={saved} />
           </button>
-        </Link>
+        </div>
 
         <div className="flex flex-1 flex-col justify-between p-5">
           <div>
             <div className="flex items-start justify-between gap-3">
-              <Link to={targetUrl} className="hover:text-[#18422f] transition">
-                <h3 className="text-lg font-extrabold text-[#111814]">{facility.facilityName}</h3>
-              </Link>
+              <h3 className="text-lg font-bold text-[#111814] transition group-hover:text-[#18422f]">
+                {facility.facilityName}
+              </h3>
               <Link
                 to={`${targetUrl}/reviews`}
+                onClick={(e) => e.stopPropagation()}
                 title="View reviews & map"
                 className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#eaf3ed] px-2.5 py-0.5 text-xs font-bold text-[#18422f] tabular-nums transition hover:bg-[#dceade]"
               >
@@ -106,13 +125,10 @@ export default function FacilityCard({ facility = {}, index = 0, layout = 'grid'
             <p className="text-sm font-bold text-[#111814] tabular-nums">
               ₹{price} <span className="font-normal text-[#66716b]">/ hour</span>
             </p>
-            <Link
-              to={targetUrl}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#18422f] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#133626]"
-            >
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#18422f] px-4 py-2 text-xs font-bold text-white transition group-hover:bg-[#133626]">
               <span>Book / Details</span>
               <span className="arrow-slide inline-block">→</span>
-            </Link>
+            </span>
           </div>
         </div>
       </article>
@@ -120,11 +136,20 @@ export default function FacilityCard({ facility = {}, index = 0, layout = 'grid'
   }
 
   return (
-    <article className="play-card group flex flex-col overflow-hidden rounded-2xl border border-[#e4e9e6] bg-white">
-      <Link to={targetUrl} className="relative block h-[176px] overflow-hidden bg-[#eaf3ed]">
+    <article
+      role="link"
+      tabIndex={0}
+      onClick={openVenue}
+      onKeyDown={onCardKeyDown}
+      className="play-card group flex h-full cursor-pointer flex-col overflow-hidden rounded-2xl border border-[#e4e9e6] bg-white"
+    >
+      <div className="relative block h-[176px] overflow-hidden bg-[#eaf3ed]">
         <img
           src={imgSrc}
           alt={facility.facilityName || 'Sports venue'}
+          onError={(e) => {
+            e.currentTarget.src = getVenueImage(facility);
+          }}
           className="h-full w-full object-cover transition duration-500 ease-out group-hover:scale-[1.07]"
         />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/35 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
@@ -141,17 +166,16 @@ export default function FacilityCard({ facility = {}, index = 0, layout = 'grid'
         >
           <IconHeart className="h-4 w-4" filled={saved} />
         </button>
-      </Link>
+      </div>
 
       <div className="flex flex-1 flex-col p-4">
         <div className="flex items-start justify-between gap-2">
-          <Link to={targetUrl} className="min-w-0 flex-1">
-            <h3 className="truncate text-[15px] font-extrabold text-[#111814] transition group-hover:text-[#18422f]">
-              {facility.facilityName || 'Sports venue'}
-            </h3>
-          </Link>
+          <h3 className="min-w-0 flex-1 truncate text-[15px] font-bold text-[#111814] transition group-hover:text-[#18422f]">
+            {facility.facilityName || 'Sports venue'}
+          </h3>
           <Link
             to={`${targetUrl}/reviews`}
+            onClick={(e) => e.stopPropagation()}
             title="View reviews & map"
             className="inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-xs font-bold text-[#18422f] tabular-nums transition hover:bg-[#eaf3ed]"
           >
@@ -176,17 +200,14 @@ export default function FacilityCard({ facility = {}, index = 0, layout = 'grid'
           )}
         </div>
 
-        <div className="mt-4 flex items-center justify-between border-t border-[#eef2ef] pt-3.5 mt-auto">
-          <p className="text-sm font-extrabold text-[#111814] tabular-nums">
+        <div className="mt-auto flex items-center justify-between border-t border-[#eef2ef] pt-3.5">
+          <p className="text-sm font-bold text-[#111814] tabular-nums">
             ₹{price} <span className="font-normal text-[#66716b]">/ hour</span>
           </p>
-          <Link
-            to={targetUrl}
-            className="inline-flex items-center gap-1 text-xs font-bold text-[#18422f] transition hover:underline"
-          >
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#18422f] group-hover:underline">
             <span>Details</span>
             <span className="arrow-slide inline-block">→</span>
-          </Link>
+          </span>
         </div>
       </div>
     </article>
