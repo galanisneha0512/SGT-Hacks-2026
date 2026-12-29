@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import PageShell from '../../../components/common/PageShell.jsx';
 import Badge from '../../../components/common/Badge.jsx';
@@ -96,6 +96,17 @@ export default function FacilityDetails() {
   const [bookingBusy, setBookingBusy] = useState(false);
   const [confirmedBooking, setConfirmedBooking] = useState(null);
   const [error, setError] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('UPI');
+  const [highlightPayment, setHighlightPayment] = useState(false);
+
+  const slotsSectionRef = useRef(null);
+  const paymentSectionRef = useRef(null);
+
+  const scrollToSection = useCallback((ref) => {
+    if (ref?.current) {
+      ref.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, []);
 
   const weekDays = useMemo(() => nextSevenDays(), []);
 
@@ -192,8 +203,19 @@ export default function FacilityDetails() {
     if (slot.status !== 'AVAILABLE') return;
     setSelectedSlots((prev) => {
       const exists = prev.some((s) => s.startTime === slot.startTime);
-      if (exists) return prev.filter((s) => s.startTime !== slot.startTime);
-      return [...prev, slot].sort((a, b) => a.startTime.localeCompare(b.startTime));
+      const next = exists
+        ? prev.filter((s) => s.startTime !== slot.startTime)
+        : [...prev, slot].sort((a, b) => a.startTime.localeCompare(b.startTime));
+
+      if (!exists && prev.length === 0) {
+        setHighlightPayment(true);
+        setTimeout(() => setHighlightPayment(false), 950);
+        // On mobile/tablet where payment card sits below slots, glide smoothly to it
+        if (window.innerWidth < 1024) {
+          setTimeout(() => scrollToSection(paymentSectionRef), 180);
+        }
+      }
+      return next;
     });
   }
 
@@ -254,7 +276,9 @@ export default function FacilityDetails() {
         isDemo: true,
       };
       addDemoBooking(booking);
-      navigate(`/user/bookings/${booking.bookingId}/checkout`);
+      navigate(`/user/bookings/${booking.bookingId}/checkout`, {
+        state: { preferredMethod: paymentMethod },
+      });
       return;
     }
 
@@ -279,7 +303,9 @@ export default function FacilityDetails() {
           // ignore
         }
       }
-      navigate(`/user/bookings/${created.bookingId}/checkout`);
+      navigate(`/user/bookings/${created.bookingId}/checkout`, {
+        state: { preferredMethod: paymentMethod },
+      });
     } catch (err) {
       setError(err.message || 'Failed to reserve slot');
       await loadAvailability();
@@ -365,7 +391,7 @@ export default function FacilityDetails() {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid items-start gap-6 lg:grid-cols-12">
         {/* Main Column */}
         <div className="min-w-0 space-y-6 lg:col-span-8">
           <div className="animate-fade-up overflow-hidden rounded-[22px] border border-[#e4e9e6] bg-white">
@@ -432,8 +458,45 @@ export default function FacilityDetails() {
             </div>
           </div>
 
+          {/* Step Navigation Bar (Smooth scroll between sections) */}
+          <div className="sticky top-[68px] z-20 flex items-center gap-2 overflow-x-auto rounded-2xl border border-[#e4e9e6] bg-white/95 p-2 shadow-xs backdrop-blur-md no-scrollbar">
+            <button
+              type="button"
+              onClick={() => scrollToSection(slotsSectionRef)}
+              className={`cursor-pointer whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                activeCourt ? 'bg-[#eaf3ed] text-[#18422f]' : 'bg-[#18422f] text-white'
+              }`}
+            >
+              1. Court {activeCourt ? `✓` : ''}
+            </button>
+            <span className="text-[#cbd5cf]">→</span>
+            <button
+              type="button"
+              onClick={() => scrollToSection(slotsSectionRef)}
+              className={`cursor-pointer whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                selectedSlots.length > 0 ? 'bg-[#eaf3ed] text-[#18422f]' : 'text-[#4c5751] hover:bg-[#f4f7f5]'
+              }`}
+            >
+              2. Date &amp; Slots {selectedSlots.length > 0 ? `(${selectedSlots.length}) ✓` : ''}
+            </button>
+            <span className="text-[#cbd5cf]">→</span>
+            <button
+              type="button"
+              onClick={() => scrollToSection(paymentSectionRef)}
+              className={`cursor-pointer whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                selectedSlots.length > 0 ? 'bg-[#18422f] text-white shadow-xs' : 'text-[#4c5751] hover:bg-[#f4f7f5]'
+              }`}
+            >
+              3. Payment
+            </button>
+          </div>
+
           {/* Interactive Booking Panel */}
-          <div className="animate-fade-up surface-card space-y-5 p-5 sm:p-6" style={{ animationDelay: '80ms' }}>
+          <div
+            ref={slotsSectionRef}
+            className="animate-fade-up surface-card scroll-mt-36 space-y-5 p-5 sm:p-6"
+            style={{ animationDelay: '80ms' }}
+          >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-extrabold text-[#111814]">Select court, date &amp; slots</h2>
@@ -577,11 +640,23 @@ export default function FacilityDetails() {
               </>
             )}
           </div>
+          {/* Venue Map Card — placed neatly in left column so it never overlaps sticky Payment */}
+          <div className="surface-card overflow-hidden p-4">
+            <h3 className="mb-3 text-sm font-semibold text-[#111814]">Venue location</h3>
+            <VenueMapCard facility={facility} height="h-64" />
+          </div>
         </div>
 
-        {/* Summary Rail + Map */}
-        <div className="min-w-0 space-y-5 lg:col-span-4">
-          <div className="surface-card space-y-4 p-6">
+        {/* Right-hand Summary + Payment Rail (Desktop sticky right; Mobile neatly below slots) */}
+        <div
+          ref={paymentSectionRef}
+          className="min-w-0 scroll-mt-24 lg:col-span-4 lg:sticky lg:top-24"
+        >
+          <div
+            className={`surface-card space-y-4 p-6 ${
+              highlightPayment ? 'animate-payment-highlight' : ''
+            }`}
+          >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-extrabold text-[#111814]">Booking summary</h3>
               {selectedSlots.length > 0 && (
@@ -624,6 +699,39 @@ export default function FacilityDetails() {
                 {formatCurrency(totalAmount)}
               </span>
             </div>
+
+            {/* Inline Payment Option (shown right beside / below slots once selected) */}
+            {selectedSlots.length > 0 && (
+              <div className="animate-pop-in space-y-2.5 rounded-2xl border border-[#cde2d6] bg-[#f7faf8] p-3.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-extrabold text-[#111814]">Payment option</p>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#18422f]">
+                    5 min hold
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    ['UPI', 'UPI'],
+                    ['CARD', 'Card'],
+                    ['OTHER', 'Net Banking'],
+                    ['CASH', 'Cash at Venue'],
+                  ].map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setPaymentMethod(val)}
+                      className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-bold transition active:scale-95 ${
+                        paymentMethod === val
+                          ? 'border-[#18422f] bg-[#18422f] text-white shadow-xs'
+                          : 'border-[#e4e9e6] bg-white text-[#2c3631] hover:border-[#9dc5ae] hover:bg-[#eaf3ed]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* WhatsApp Booking Reminder Input */}
             <div className="rounded-2xl border border-[#cde2d6] bg-[#f2f7f4] p-4 space-y-3">
@@ -713,12 +821,27 @@ export default function FacilityDetails() {
               Pay via UPI, Card, Net Banking or Cash at Venue on the next step.
             </p>
           </div>
-
-          <div className="mt-5">
-            <VenueMapCard facility={facility} height="h-52" />
-          </div>
         </div>
       </div>
+
+      {/* Floating Mobile Slot Selection Bar — smoothly jumps to Payment below */}
+      {selectedSlots.length > 0 && (
+        <div className="animate-pop-in fixed inset-x-3 bottom-[72px] z-20 flex items-center justify-between gap-3 rounded-2xl border border-[#18422f]/30 bg-[#18422f] px-4 py-3 text-white shadow-xl lg:hidden">
+          <div>
+            <p className="text-[11px] font-medium text-[#cde2d6]">
+              {selectedSlots.length} slot{selectedSlots.length > 1 ? 's' : ''} · {paymentMethod}
+            </p>
+            <p className="text-base font-extrabold tabular-nums">{formatCurrency(totalAmount)}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => scrollToSection(paymentSectionRef)}
+            className="cursor-pointer rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-[#18422f] shadow-xs transition active:scale-95"
+          >
+            Pay below ↓
+          </button>
+        </div>
+      )}
     </PageShell>
   );
 }

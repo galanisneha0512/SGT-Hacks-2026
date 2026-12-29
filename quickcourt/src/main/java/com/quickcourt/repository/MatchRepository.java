@@ -268,6 +268,41 @@ public class MatchRepository {
         return jdbcTemplate.query(sql, ps -> ps.setLong(1, matchId), (rs, rowNum) -> rs.getLong("user_id"));
     }
 
+    public record MatchParticipantContact(
+            Long userId,
+            String fullName,
+            String phone,
+            String skillLevel,
+            boolean host
+    ) {}
+
+    public List<MatchParticipantContact> findJoinedParticipants(Long matchId, Long hostUserId) {
+        String sql = """
+            SELECT u.user_id, u.full_name, u.phone, u.skill_level
+            FROM match_participants mp
+            JOIN users u ON u.user_id = mp.user_id
+            WHERE mp.match_id = ?
+              AND mp.active_yn = 1
+              AND mp.participant_status = 'JOINED'
+              AND u.active_yn = 1
+            ORDER BY (u.user_id = ?) DESC, mp.joined_at ASC
+            """;
+        return jdbcTemplate.query(
+                sql,
+                ps -> {
+                    ps.setLong(1, matchId);
+                    ps.setLong(2, hostUserId);
+                },
+                (rs, rowNum) -> new MatchParticipantContact(
+                        rs.getLong("user_id"),
+                        rs.getString("full_name"),
+                        rs.getString("phone"),
+                        rs.getString("skill_level"),
+                        rs.getLong("user_id") == hostUserId
+                )
+        );
+    }
+
     public int updateMatchStatus(Long matchId, String status) {
         return jdbcTemplate.update(
                 "UPDATE matches SET match_status = ? WHERE match_id = ? AND active_yn = 1",

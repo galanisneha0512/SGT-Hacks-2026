@@ -156,6 +156,14 @@ public class BookingService {
             throw new ConflictException("Selected slot is already booked");
         }
 
+        // Prevent duplicate PENDING rows if the same user double-clicks or re-opens checkout
+        Optional<Booking> existingPending = bookingRepository.findActivePendingForUserSlot(
+                user.getUserId(), court.courtId(), startTime, endTime, PAYMENT_HOLD_MINUTES
+        );
+        if (existingPending.isPresent()) {
+            return BookingResponse.from(existingPending.get());
+        }
+
         long slotCount = totalMinutes / slotDuration;
         BigDecimal baseAmount = court.pricePerSlot().multiply(BigDecimal.valueOf(slotCount));
         BigDecimal discountAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
@@ -176,15 +184,7 @@ public class BookingService {
 
         Long bookingId = bookingRepository.save(booking);
 
-        notificationService.notify(
-                user.getUserId(),
-                "Complete Payment Within " + PAYMENT_HOLD_MINUTES + " Minutes",
-                "Booking " + booking.getBookingReference() + " for " + court.courtName()
-                        + " is pending payment. The slot stays open to others until payment succeeds.",
-                "BOOKING",
-                bookingId
-        );
-
+        // Notifications are only sent once payment completes (or fails) in PaymentService.
         return BookingResponse.from(requireBooking(bookingId));
     }
 

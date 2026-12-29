@@ -480,6 +480,30 @@ public class FacilityRepository {
                 f.setReviewCount(rs.getLong("review_count"));
             }
         });
+
+        String imageSql = """
+            SELECT facility_id, image_url
+            FROM facility_images
+            WHERE active_yn = 1
+              AND facility_id IN (""" + placeholders + """
+            )
+            ORDER BY is_cover DESC, display_order ASC, image_id ASC
+            """;
+
+        try {
+            jdbcTemplate.query(imageSql, ps -> {
+                for (int i = 0; i < ids.size(); i++) {
+                    ps.setLong(i + 1, ids.get(i));
+                }
+            }, rs -> {
+                Facility f = byId.get(rs.getLong("facility_id"));
+                if (f != null && f.getCoverImageUrl() == null) {
+                    f.setCoverImageUrl(rs.getString("image_url"));
+                }
+            });
+        } catch (org.springframework.dao.DataAccessException ignored) {
+            // Gracefully skip if facility_images table is not present in a minimal DB
+        }
     }
 
     private PreparedStatementSetter setterFor(List<Object> params) {

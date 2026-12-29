@@ -28,6 +28,7 @@ public record FacilityResponse(
         BigDecimal startingPrice,
         Double averageRating,
         Long reviewCount,
+        String coverImageUrl,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {
@@ -52,6 +53,7 @@ public record FacilityResponse(
                 f.getStartingPrice(),
                 f.getAverageRating() != null ? f.getAverageRating() : 0.0,
                 f.getReviewCount() != null ? f.getReviewCount() : 0L,
+                f.getCoverImageUrl(),
                 f.getCreatedAt(),
                 f.getUpdatedAt()
         );

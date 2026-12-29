@@ -54,6 +54,11 @@ public class MatchController {
             @DecimalMin(value = "0.0") BigDecimal entryFee
     ) {}
 
+    public record InvitePlayerRequest(
+            @NotNull(message = "Invited user ID is required") Long invitedUserId,
+            @Size(max = 200) String note
+    ) {}
+
     public record MatchResponse(
             MatchItem match,
             int spotsRemaining,
@@ -266,5 +271,79 @@ public class MatchController {
         }
 
         return ResponseEntity.ok(MatchResponse.from(matchRepository.findById(matchId).orElseThrow()));
+    }
+
+    @PostMapping("/{matchId}/invite")
+    public ResponseEntity<java.util.Map<String, String>> invitePlayer(
+            @PathVariable Long matchId,
+            @Valid @RequestBody InvitePlayerRequest request,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        MatchItem match = matchRepository.findById(matchId)
+                .orElseThrow(() -> new ResourceNotFoundException("Match not found with ID: " + matchId));
+
+        if (!"OPEN".equals(match.matchStatus())) {
+            throw new ConflictException("Can only invite players to an OPEN match");
+        }
+        if (request.invitedUserId().equals(user.getUserId())) {
+            throw new IllegalArgumentException("You cannot invite yourself");
+        }
+        if (matchRepository.isParticipantJoined(matchId, request.invitedUserId())) {
+            throw new ConflictException("Player has already joined this match");
+        }
+
+        String extra = (request.note() != null && !request.note().isBlank())
+                ? " — \"" + request.note().trim() + "\""
+                : "";
+
+        notificationService.notify(
+                request.invitedUserId(),
+                "Match Invite: " + match.title(),
+                user.getFullName() + " invited you to join " + match.title()
+                        + " at " + match.facilityName() + extra,
+                "MATCH",
+                matchId
+        );
+
+        return ResponseEntity.ok(java.util.Map.of("message", "Invite sent successfully"));
+    }
+
+    @PostMapping("/{matchId}/decline-invite")
+    public ResponseEntity<java.util.Map<String, String>> declineInvite(
+            @PathVariable Long matchId,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        MatchItem match = matchRepository.findById(matchId)
+                .orElseThrow(() -> new ResourceNotFoundException("Match not found with ID: " + matchId));
+
+        if (!match.hostUserId().equals(user.getUserId())) {
+            notificationService.notify(
+                    match.hostUserId(),
+                    "Invite Declined",
+                    user.getFullName() + " declined your invite to " + match.title() + ".",
+                    "MATCH",
+                    matchId
+            );
+        }
+
+        return ResponseEntity.ok(java.util.Map.of("message", "Invite declined"));
+    }
+
+    @GetMapping("/{matchId}/participants")
+    public ResponseEntity<List<MatchRepository.MatchParticipantContact>> getParticipants(
+            @PathVariable Long matchId,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        MatchItem match = matchRepository.findById(matchId)
+                .orElseThrow(() -> new ResourceNotFoundException("Match not found with ID: " + matchId));
+
+        boolean isAdmin = "ADMIN".equalsIgnoreCase(user.getRole());
+        boolean isHost = match.hostUserId().equals(user.getUserId());
+        boolean isJoined = matchRepository.isParticipantJoined(matchId, user.getUserId());
+        if (!isAdmin && !isHost && !isJoined) {
+            throw new ForbiddenOperationException("Join this match to view teammates' contact details");
+        }
+
+        return ResponseEntity.ok(matchRepository.findJoinedParticipants(matchId, match.hostUserId()));
     }
 }

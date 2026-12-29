@@ -51,7 +51,26 @@ export default function CommunityMatches() {
 
   const [filterMode, setFilterMode] = useState('ALL');
   const [selected, setSelected] = useState(null);
+  const [teammates, setTeammates] = useState([]);
+  const [teammatesError, setTeammatesError] = useState('');
+  const [teammatesLoading, setTeammatesLoading] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+
+  async function openMatchDetails(m) {
+    setSelected(m);
+    setTeammates([]);
+    setTeammatesError('');
+    if (!m.isLive || !user) return;
+    setTeammatesLoading(true);
+    try {
+      const list = await matchService.participants(m.matchId);
+      setTeammates(list || []);
+    } catch (err) {
+      setTeammatesError(err.message || 'Join this match to contact teammates');
+    } finally {
+      setTeammatesLoading(false);
+    }
+  }
   const [form, setForm] = useState({
     facilityId: '',
     sportId: '',
@@ -309,7 +328,7 @@ export default function CommunityMatches() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <Button variant="secondary" size="sm" onClick={() => setSelected(m)}>
+                  <Button variant="secondary" size="sm" onClick={() => openMatchDetails(m)}>
                     Match details
                   </Button>
                   {isHost && m.isLive && m.matchStatus === 'OPEN' ? (
@@ -357,6 +376,70 @@ export default function CommunityMatches() {
               <strong>₹{Number(selected.totalCost).toLocaleString('en-IN')}</strong> split across{' '}
               {selected.maxPlayers} players.
             </p>
+
+            {/* Teammates Contact Section */}
+            <div className="space-y-2 rounded-xl border border-[#e4e9e6] bg-[#f7faf8] p-3.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#66716b]">
+                Teammates ({teammates.length || selected.joined}/{selected.maxPlayers})
+              </p>
+              {teammatesLoading ? (
+                <p className="text-xs text-[#66716b]">Loading teammates...</p>
+              ) : teammatesError ? (
+                <p className="text-xs text-[#66716b]">{teammatesError}</p>
+              ) : teammates.length === 0 ? (
+                <p className="text-xs text-[#66716b]">
+                  Sign in and join this match to view teammate phone numbers and coordinate on WhatsApp.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {teammates.map((t) => {
+                    const digits = String(t.phone || '').replace(/\D/g, '');
+                    const waPhone = digits.length === 10 ? `91${digits}` : digits;
+                    const waText = encodeURIComponent(
+                      `Hi ${t.fullName}! Regarding our QuickCourt match "${selected.title}" at ${selected.venue}.`
+                    );
+                    return (
+                      <div
+                        key={t.userId}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e4e9e6] bg-white px-3 py-2 text-xs"
+                      >
+                        <div>
+                          <p className="font-semibold text-[#111814]">
+                            {t.fullName}{' '}
+                            {t.host && (
+                              <span className="ml-1 rounded bg-[#eaf3ed] px-1.5 py-0.5 text-[10px] font-bold text-[#18422f]">
+                                Host
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-[#66716b]">
+                            {t.skillLevel || 'ALL'} · {t.phone || 'Phone not added'}
+                          </p>
+                        </div>
+                        {digits.length >= 10 && (
+                          <div className="flex items-center gap-1.5">
+                            <a
+                              href={`tel:+${waPhone}`}
+                              className="rounded-lg border border-[#e4e9e6] bg-[#f7faf8] px-2.5 py-1 font-semibold text-[#111814] hover:bg-[#eaf3ed]"
+                            >
+                              Call
+                            </a>
+                            <a
+                              href={`https://wa.me/${waPhone}?text=${waText}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="rounded-lg bg-[#128C7E] px-2.5 py-1 font-semibold text-white hover:bg-[#0e7266]"
+                            >
+                              WhatsApp
+                            </a>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
             <div className="flex flex-wrap justify-end gap-2">
               {selected.venueId && (
                 <Link to={`/user/facilities/${selected.venueId}`}>

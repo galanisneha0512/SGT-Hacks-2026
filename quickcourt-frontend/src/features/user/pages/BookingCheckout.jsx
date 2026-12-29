@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import PageShell from '../../../components/common/PageShell.jsx';
 import Badge from '../../../components/common/Badge.jsx';
 import Button from '../../../components/common/Button.jsx';
@@ -36,11 +36,12 @@ const BANKS = ['HDFC Bank', 'ICICI Bank', 'State Bank of India', 'Axis Bank', 'K
 
 export default function BookingCheckout() {
   const { bookingId } = useParams();
+  const location = useLocation();
   const isDemo = String(bookingId).startsWith('demo-');
 
   const [booking, setBooking] = useState(null);
   const [payments, setPayments] = useState([]);
-  const [method, setMethod] = useState('UPI');
+  const [method, setMethod] = useState(() => location.state?.preferredMethod || 'UPI');
   const [upiApp, setUpiApp] = useState('GPay');
   const [upiId, setUpiId] = useState('');
   const [card, setCard] = useState({ name: '', number: '', expiry: '', cvv: '' });
@@ -210,9 +211,13 @@ export default function BookingCheckout() {
         paymentProvider: provider,
       });
       setReceipt({ ...res, isCash: method === 'CASH' });
+      window.dispatchEvent(new Event('qc:notifications'));
       await load();
     } catch (err) {
       setError(err.message || 'Payment failed');
+      // Sync live booking status immediately (e.g. PENDING -> EXPIRED)
+      await load();
+      window.dispatchEvent(new Event('qc:notifications'));
     } finally {
       setPaying(false);
     }
@@ -233,6 +238,8 @@ export default function BookingCheckout() {
     );
   }
 
+  const isExpiredOrCancelled =
+    booking.bookingStatus === 'EXPIRED' || booking.bookingStatus === 'CANCELLED';
   const isConfirmedDone =
     Boolean(receipt) ||
     booking.paymentStatus === 'PAID' ||
@@ -259,7 +266,25 @@ export default function BookingCheckout() {
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Payment Methods or Receipt */}
         <div className="min-w-0 space-y-5 lg:col-span-7">
-          {isConfirmedDone ? (
+          {isExpiredOrCancelled && !isConfirmedDone ? (
+            <div className="animate-pop-in surface-card space-y-4 border-rose-200 bg-[#fceeee] p-8 text-center">
+              <h2 className="text-xl font-bold text-[#a33333]">
+                This booking is {booking.bookingStatus}
+              </h2>
+              <p className="mx-auto max-w-md text-sm text-[#66716b]">
+                {booking.cancellationReason ||
+                  'The 5-minute payment window ended or this slot was confirmed in another booking.'}
+              </p>
+              <div className="flex flex-wrap justify-center gap-3 pt-2">
+                <Link to="/user/bookings">
+                  <Button variant="secondary">Check My Bookings</Button>
+                </Link>
+                <Link to="/user/explore">
+                  <Button>Pick another slot →</Button>
+                </Link>
+              </div>
+            </div>
+          ) : isConfirmedDone ? (
             <div className="animate-pop-in surface-card space-y-4 border-[#bdd9c7] bg-[#eaf3ed] p-8 text-center">
               <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-[#18422f] text-2xl font-bold text-white shadow-sm">
                 ✓

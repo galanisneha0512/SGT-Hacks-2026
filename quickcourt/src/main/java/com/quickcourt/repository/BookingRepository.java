@@ -168,6 +168,37 @@ public class BookingRepository {
         return count != null && count > 0;
     }
 
+    public Optional<Booking> findActivePendingForUserSlot(
+            Long userId,
+            Long courtId,
+            LocalDateTime startTime,
+            LocalDateTime endTime,
+            int holdMinutes
+    ) {
+        String sql = BASE_SELECT + """
+             WHERE b.active_yn = 1
+               AND b.booking_status = 'PENDING'
+               AND b.user_id = ?
+               AND b.court_id = ?
+               AND b.start_time = ?
+               AND b.end_time = ?
+               AND b.created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)
+             ORDER BY b.booking_id DESC
+             LIMIT 1
+            """;
+        return jdbcTemplate.query(
+                sql,
+                ps -> {
+                    ps.setLong(1, userId);
+                    ps.setLong(2, courtId);
+                    ps.setTimestamp(3, Timestamp.valueOf(startTime));
+                    ps.setTimestamp(4, Timestamp.valueOf(endTime));
+                    ps.setInt(5, holdMinutes);
+                },
+                BOOKING_ROW_MAPPER
+        ).stream().findFirst();
+    }
+
     public int expireOtherPendingOverlaps(
             Long courtId,
             LocalDateTime startTime,

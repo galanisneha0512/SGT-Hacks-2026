@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import Navbar from './Navbar.jsx';
 import Sidebar from './Sidebar.jsx';
 import { useAuth } from '../../hooks/useAuth.js';
 import { notificationService } from '../../services/notificationService.js';
+import { playNotificationSound } from '../../utils/notificationSound.js';
 import {
   IconHome,
   IconCompass,
@@ -55,24 +56,40 @@ const MANAGER_NAV = [
 export default function DashboardLayout({ section = 'user' }) {
   const { user } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const prevUnreadRef = useRef(null);
+
+  const closeMobile = useCallback(() => setMobileMenuOpen(false), []);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      prevUnreadRef.current = null;
+      return;
+    }
     let active = true;
     const refresh = () => {
       notificationService
         .unreadCount()
         .then((res) => {
-          if (active) setUnreadCount(res?.unreadCount || 0);
+          if (!active) return;
+          const next = res?.unreadCount || 0;
+          if (prevUnreadRef.current !== null && next > prevUnreadRef.current) {
+            playNotificationSound();
+          }
+          prevUnreadRef.current = next;
+          setUnreadCount(next);
         })
         .catch(() => {
           if (active) setUnreadCount(0);
         });
     };
+
     refresh();
+    const interval = setInterval(refresh, 15000);
     window.addEventListener('qc:notifications', refresh);
     return () => {
       active = false;
+      clearInterval(interval);
       window.removeEventListener('qc:notifications', refresh);
     };
   }, [user]);
@@ -83,10 +100,19 @@ export default function DashboardLayout({ section = 'user' }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-white lg:flex-row">
-      <Sidebar section={section} items={items} unreadCount={effectiveUnread} />
+      <Sidebar
+        section={section}
+        items={items}
+        unreadCount={effectiveUnread}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={closeMobile}
+      />
       <div className="flex min-w-0 flex-1 flex-col bg-white">
-        <Navbar unreadCount={effectiveUnread} />
-        <main className="min-w-0 flex-1 bg-white">
+        <Navbar
+          unreadCount={effectiveUnread}
+          onOpenMenu={() => setMobileMenuOpen(true)}
+        />
+        <main className="pb-mobile-nav min-w-0 flex-1 bg-white">
           <Outlet />
         </main>
       </div>

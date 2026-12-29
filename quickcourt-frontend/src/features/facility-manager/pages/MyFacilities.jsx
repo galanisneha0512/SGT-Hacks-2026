@@ -10,6 +10,7 @@ import { useAuth } from '../../../hooks/useAuth.js';
 import { managerService } from '../managerService.js';
 import { FACILITY_STATUS_TONE } from '../../../utils/constants.js';
 import { getFacilityImages } from '../../../utils/clientStore.js';
+import { getVenueImage } from '../../../utils/showcaseData.js';
 
 export default function MyFacilities() {
   const { user } = useAuth();
@@ -89,23 +90,28 @@ export default function MyFacilities() {
         <div className="grid gap-4 md:grid-cols-2">
           {facilities.map((facility) => {
             const imgs = getFacilityImages(facility.facilityId);
-            const cover = imgs.find((i) => i.isCover) || imgs[0];
+            const coverUrl =
+              imgs.find((i) => i.isCover)?.url ||
+              imgs[0]?.url ||
+              facility.coverImageUrl ||
+              getVenueImage(facility);
             return (
-              <div key={facility.facilityId} className="surface-card flex flex-col justify-between overflow-hidden">
-                {cover && (
-                  <div className="relative h-40 w-full overflow-hidden bg-[#eaf3ed]">
-                    <img
-                      src={cover.url}
-                      alt={facility.facilityName}
-                      className="h-full w-full object-cover"
-                    />
-                    {imgs.length > 1 && (
-                      <span className="absolute bottom-2 right-2 rounded-full bg-black/65 px-2.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-xs">
-                        +{imgs.length - 1} photos
-                      </span>
-                    )}
-                  </div>
-                )}
+              <div key={facility.facilityId} className="play-card surface-card flex flex-col justify-between overflow-hidden">
+                <div className="relative h-44 w-full overflow-hidden bg-[#eaf3ed]">
+                  <img
+                    src={coverUrl}
+                    alt={facility.facilityName}
+                    onError={(e) => {
+                      e.currentTarget.src = getVenueImage(facility);
+                    }}
+                    className="h-full w-full object-cover transition duration-500 hover:scale-105"
+                  />
+                  {imgs.length > 1 && (
+                    <span className="absolute bottom-2 right-2 rounded-full bg-black/65 px-2.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-xs">
+                      +{imgs.length - 1} photos
+                    </span>
+                  )}
+                </div>
                 <div className="flex flex-1 flex-col justify-between p-5">
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-2">

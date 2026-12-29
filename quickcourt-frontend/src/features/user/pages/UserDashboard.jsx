@@ -38,6 +38,13 @@ export default function UserDashboard() {
   const [showAllSports, setShowAllSports] = useState(false);
   const [sportSlide, setSportSlide] = useState(0);
   const touchStartX = useRef(0);
+  const venuesSliderRef = useRef(null);
+  const sportsSliderRef = useRef(null);
+
+  function slideStrip(ref, dir) {
+    if (!ref?.current) return;
+    ref.current.scrollBy({ left: dir * 320, behavior: 'smooth' });
+  }
 
   useEffect(() => {
     const syncCity = (e) => setCity(e.detail || getSelectedCity());
@@ -101,9 +108,12 @@ export default function UserDashboard() {
   }, [user]);
 
   const firstName = (user?.fullName || 'Player').split(' ')[0];
-  const allVenues = venues.length >= 3 ? venues : SAMPLE_SHOWCASE_VENUES;
-  const featured = allVenues.slice(0, 3);
-  const nearby = allVenues.length >= 6 ? allVenues.slice(3, 6) : SAMPLE_SHOWCASE_VENUES.slice(3, 6);
+  // Use live DB venues when available, falling back to showcase only when empty — NO duplicates!
+  const sourceVenues = venues.length > 0 ? venues : SAMPLE_SHOWCASE_VENUES;
+  const uniqueVenues = sourceVenues.filter(
+    (v, idx, arr) => arr.findIndex((x) => String(x.facilityId) === String(v.facilityId)) === idx
+  );
+  const featured = uniqueVenues.slice(0, 6);
   const nextBooking = bookings.find(
     (b) => b.bookingStatus === 'CONFIRMED' || b.bookingStatus === 'PENDING'
   );
@@ -307,99 +317,95 @@ export default function UserDashboard() {
               </div>
             </div>
 
-            {/* Tablet / Desktop Sports Grid */}
-            <div className="hidden gap-3 sm:grid sm:grid-cols-3 lg:grid-cols-6">
-              {primarySports.map((sport, i) => (
-                <Link
-                  key={sport.name}
-                  to={`/user/explore?sport=${encodeURIComponent(sport.name)}`}
-                  style={{ animationDelay: `${130 + i * 40}ms` }}
-                  className="play-card group relative h-28 overflow-hidden rounded-2xl border border-[#e4e9e6] bg-[#18422f]"
-                >
-                  <img
-                    src={sport.image}
-                    alt={sport.name}
-                    className="h-full w-full object-cover transition duration-500 ease-out group-hover:scale-110"
-                  />
-                  <div className={`absolute inset-0 bg-gradient-to-t ${sport.accent}`} />
-                  <div className="absolute inset-x-0 bottom-0 p-3 text-white">
-                    <p className="text-sm font-extrabold leading-tight">{sport.name}</p>
-                    <p className="mt-0.5 truncate text-[10px] text-white/80">{sport.tagline}</p>
-                  </div>
-                </Link>
-              ))}
-            </div>
-
-            {/* Expandable Extra Sports Grid (Tablet/Desktop) */}
-            <div className="hidden sm:block">
-              <div className="accordion-grid" data-open={showAllSports ? 'true' : 'false'}>
-                <div className="accordion-inner">
-                  <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                    {extraSports.map((sport) => (
-                      <Link
-                        key={sport.name}
-                        to={`/user/explore?sport=${encodeURIComponent(sport.name)}`}
-                        className="play-card group relative h-28 overflow-hidden rounded-2xl border border-[#e4e9e6] bg-[#18422f]"
-                      >
-                        <img
-                          src={sport.image}
-                          alt={sport.name}
-                          className="h-full w-full object-cover transition duration-500 ease-out group-hover:scale-110"
-                        />
-                        <div className={`absolute inset-0 bg-gradient-to-t ${sport.accent}`} />
-                        <div className="absolute inset-x-0 bottom-0 p-3 text-white">
-                          <p className="text-sm font-extrabold leading-tight">{sport.name}</p>
-                          <p className="mt-0.5 truncate text-[10px] text-white/80">{sport.tagline}</p>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
+            {/* Tablet / Desktop Smooth Sliding Sports Strip */}
+            <div className="relative hidden sm:block">
+              <div
+                ref={sportsSliderRef}
+                className="no-scrollbar flex snap-x gap-3 overflow-x-auto pb-1 scroll-smooth"
+              >
+                {(showAllSports ? SPORTS_CATALOG : primarySports).map((sport) => (
+                  <Link
+                    key={sport.name}
+                    to={`/user/explore?sport=${encodeURIComponent(sport.name)}`}
+                    className="play-card group relative h-28 w-[168px] shrink-0 snap-start overflow-hidden rounded-2xl border border-[#e4e9e6] bg-[#18422f]"
+                  >
+                    <img
+                      src={sport.image}
+                      alt={sport.name}
+                      className="h-full w-full object-cover transition duration-500 ease-out group-hover:scale-110"
+                    />
+                    <div className={`absolute inset-0 bg-gradient-to-t ${sport.accent}`} />
+                    <div className="absolute inset-x-0 bottom-0 p-3 text-white">
+                      <p className="text-sm font-bold leading-tight">{sport.name}</p>
+                      <p className="mt-0.5 truncate text-[10px] text-white/80">{sport.tagline}</p>
+                    </div>
+                  </Link>
+                ))}
               </div>
+              <button
+                type="button"
+                aria-label="Slide sports left"
+                onClick={() => slideStrip(sportsSliderRef, -1)}
+                className="absolute -left-3 top-1/2 hidden h-8 w-8 -translate-y-1/2 cursor-pointer place-items-center rounded-full border border-[#e4e9e6] bg-white text-base font-bold text-[#18422f] shadow-md transition hover:scale-105 hover:bg-[#eaf3ed] sm:grid"
+              >
+                ‹
+              </button>
+              <button
+                type="button"
+                aria-label="Slide sports right"
+                onClick={() => slideStrip(sportsSliderRef, 1)}
+                className="absolute -right-3 top-1/2 hidden h-8 w-8 -translate-y-1/2 cursor-pointer place-items-center rounded-full border border-[#e4e9e6] bg-white text-base font-bold text-[#18422f] shadow-md transition hover:scale-105 hover:bg-[#eaf3ed] sm:grid"
+              >
+                ›
+              </button>
             </div>
           </section>
 
-          {/* Featured Venues */}
+          {/* Featured Venues — Smooth Sliding Carousel (Zero Duplicate Venues) */}
           <section className="animate-fade-up" style={{ animationDelay: '160ms' }}>
-            <div className="mb-4 flex items-end justify-between gap-3">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
               <div>
-                <h2 className="text-xl font-extrabold tracking-tight text-[#111814]">
+                <h2 className="text-xl font-bold tracking-tight text-[#111814]">
                   Featured venues
                 </h2>
                 <p className="mt-0.5 text-sm text-[#66716b]">
-                  Top-rated places to play in {city}. Tap any image or Details to book.
+                  Top-rated places to play in {city}. Slide or tap any venue to book.
                 </p>
               </div>
-              <Link
-                to="/user/explore"
-                className="group inline-flex items-center gap-1 whitespace-nowrap text-sm font-bold text-[#18422f] hover:underline"
-              >
-                <span>View all venues</span>
-                <span className="arrow-slide inline-block">→</span>
-              </Link>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="Slide venues left"
+                  onClick={() => slideStrip(venuesSliderRef, -1)}
+                  className="grid h-8 w-8 cursor-pointer place-items-center rounded-full border border-[#e4e9e6] bg-white text-base font-bold text-[#18422f] transition hover:bg-[#eaf3ed] active:scale-95"
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  aria-label="Slide venues right"
+                  onClick={() => slideStrip(venuesSliderRef, 1)}
+                  className="grid h-8 w-8 cursor-pointer place-items-center rounded-full border border-[#e4e9e6] bg-white text-base font-bold text-[#18422f] transition hover:bg-[#eaf3ed] active:scale-95"
+                >
+                  ›
+                </button>
+                <Link
+                  to="/user/explore"
+                  className="group ml-1 inline-flex items-center gap-1 whitespace-nowrap text-sm font-semibold text-[#18422f] hover:underline"
+                >
+                  <span>View all</span>
+                  <span className="arrow-slide inline-block">→</span>
+                </Link>
+              </div>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div
+              ref={venuesSliderRef}
+              className="no-scrollbar flex snap-x gap-4 overflow-x-auto pb-2 scroll-smooth"
+            >
               {featured.map((v, i) => (
-                <FacilityCard key={v.facilityId} facility={v} index={i} />
-              ))}
-            </div>
-          </section>
-
-          {/* Trending: Pickleball, Swimming & Padel */}
-          <section className="animate-fade-up" style={{ animationDelay: '210ms' }}>
-            <div className="mb-4 flex items-end justify-between gap-3">
-              <div>
-                <h2 className="text-xl font-extrabold tracking-tight text-[#111814]">
-                  Trending near you
-                </h2>
-                <p className="mt-0.5 text-sm text-[#66716b]">
-                  Pickleball, heated lap swimming &amp; glass-court padel arenas.
-                </p>
-              </div>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {nearby.map((v, i) => (
-                <FacilityCard key={`near-${v.facilityId}`} facility={v} index={i + 1} />
+                <div key={v.facilityId} className="w-[290px] shrink-0 snap-start sm:w-[310px]">
+                  <FacilityCard facility={v} index={i} />
+                </div>
               ))}
             </div>
           </section>

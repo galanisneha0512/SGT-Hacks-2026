@@ -14,6 +14,7 @@ export default function UserProfile() {
   const [darkMode, setDarkMode] = useState(() => getThemeMode() === 'dark');
   const [form, setForm] = useState({
     fullName: user?.fullName || '',
+    email: user?.email || '',
     phone: user?.phone || '',
     skillLevel: user?.skillLevel || 'INTERMEDIATE',
   });
@@ -39,6 +40,7 @@ export default function UserProfile() {
         if (!active || !profile) return;
         setForm({
           fullName: profile.fullName || '',
+          email: profile.email || '',
           phone: profile.phone || '',
           skillLevel: profile.skillLevel || 'INTERMEDIATE',
         });
@@ -69,12 +71,14 @@ export default function UserProfile() {
     try {
       const updated = await userService.updateProfile({
         fullName: form.fullName.trim(),
+        email: form.email.trim(),
         phone: form.phone.trim() || null,
         skillLevel: form.skillLevel || null,
       });
       setUser?.((prev) => ({
         ...prev,
         fullName: updated.fullName,
+        email: updated.email,
         phone: updated.phone,
         skillLevel: updated.skillLevel,
       }));
@@ -112,8 +116,10 @@ export default function UserProfile() {
             />
             <Input
               label="Email"
-              value={user?.email || 'Not signed in'}
-              disabled
+              type="email"
+              required
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
             />
             <label className="block space-y-1.5">
               <span className="block text-xs font-bold text-[#111814]">Skill level</span>

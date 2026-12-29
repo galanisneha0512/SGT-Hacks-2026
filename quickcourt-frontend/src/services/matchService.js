@@ -13,4 +13,12 @@ export const matchService = {
   join: (matchId) => apiRequest(`/matches/${matchId}/join`, { method: 'POST' }),
   leave: (matchId) => apiRequest(`/matches/${matchId}/leave`, { method: 'POST' }),
   cancel: (matchId) => apiRequest(`/matches/${matchId}/cancel`, { method: 'PATCH' }),
+  invite: (matchId, payload) =>
+    apiRequest(`/matches/${matchId}/invite`, {
+      method: 'POST',
+      body: payload,
+    }),
+  declineInvite: (matchId) =>
+    apiRequest(`/matches/${matchId}/decline-invite`, { method: 'POST' }),
+  participants: (matchId) => apiRequest(`/matches/${matchId}/participants`),
 };

@@ -49,24 +49,33 @@ public class SecurityConfig {
         return new HttpSessionSecurityContextRepository();
     }
 
+    @org.springframework.beans.factory.annotation.Value("${ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:5713,http://127.0.0.1:5713}")
+    private String allowedOriginsEnv;
+
+    @org.springframework.beans.factory.annotation.Value("${COOKIE_SECURE:false}")
+    private boolean cookieSecure;
+
+    @org.springframework.beans.factory.annotation.Value("${COOKIE_SAME_SITE:Lax}")
+    private String cookieSameSite;
+
     @Bean
     public ServletContextInitializer sessionCookieInitializer() {
         return servletContext -> {
             servletContext.getSessionCookieConfig().setHttpOnly(true);
+            servletContext.getSessionCookieConfig().setSecure(cookieSecure);
             servletContext.getSessionCookieConfig().setPath("/");
-            servletContext.getSessionCookieConfig().setAttribute("SameSite", "Lax");
+            servletContext.getSessionCookieConfig().setAttribute("SameSite", cookieSameSite);
         };
     }
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of(
-                "http://localhost:5173",
-                "http://127.0.0.1:5173",
-                "http://localhost:5713",
-                "http://127.0.0.1:5713"
-        ));
+        List<String> origins = java.util.Arrays.stream(allowedOriginsEnv.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+        config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true); // Required for cookies (JSESSIONID)

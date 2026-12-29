@@ -17,7 +17,8 @@ public record FacilitySummaryResponse(
         List<SportInfo> sports,
         BigDecimal startingPrice,
         Double averageRating,
-        Long reviewCount
+        Long reviewCount,
+        String coverImageUrl
 ) {
     public static FacilitySummaryResponse from(Facility f) {
         return new FacilitySummaryResponse(
@@ -30,7 +31,8 @@ public record FacilitySummaryResponse(
                 f.getSports(),
                 f.getStartingPrice(),
                 f.getAverageRating() != null ? f.getAverageRating() : 0.0,
-                f.getReviewCount() != null ? f.getReviewCount() : 0L
+                f.getReviewCount() != null ? f.getReviewCount() : 0L,
+                f.getCoverImageUrl()
         );
     }
 }

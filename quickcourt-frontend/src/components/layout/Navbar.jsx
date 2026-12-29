@@ -27,7 +27,7 @@ import {
   IconStar,
 } from '../common/Icons.jsx';
 
-export default function Navbar({ unreadCount = 0 }) {
+export default function Navbar({ unreadCount = 0, onOpenMenu = () => {} }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
@@ -228,6 +228,18 @@ export default function Navbar({ unreadCount = 0 }) {
   return (
     <header className="sticky top-0 z-30 border-b border-[#e8ece9] bg-white/95 backdrop-blur-md">
       <div className="flex h-[68px] items-center justify-between gap-2 px-3 sm:gap-4 sm:px-8">
+        {/* Mobile Sliding Drawer Toggle Button */}
+        <button
+          type="button"
+          onClick={onOpenMenu}
+          aria-label="Open navigation menu"
+          className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-xl border border-[#e4e9e6] bg-white text-[#18422f] transition hover:bg-[#eaf3ed] active:scale-95 lg:hidden"
+        >
+          <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+            <path d="M4 7h16M4 12h16M4 17h11" />
+          </svg>
+        </button>
+
         {/* Live Instant Search Bar */}
         <div ref={searchRef} className="relative min-w-0 max-w-[440px] flex-1">
           <form onSubmit={handleSearchSubmit} className="relative">

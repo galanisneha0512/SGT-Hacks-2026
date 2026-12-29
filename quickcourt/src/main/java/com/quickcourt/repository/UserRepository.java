@@ -193,13 +193,67 @@ public class UserRepository {
         );
     }
 
-    public int updateProfile(Long userId, String fullName, String phone, String skillLevel) {
+    public boolean existsByEmailExcludingUser(String email, Long excludeUserId) {
+        Integer count = jdbcTemplate.query(
+                "SELECT COUNT(*) FROM users WHERE email = ? AND user_id <> ?",
+                ps -> {
+                    ps.setString(1, email);
+                    ps.setLong(2, excludeUserId);
+                },
+                rs -> rs.next() ? rs.getInt(1) : 0
+        );
+        return count != null && count > 0;
+    }
+
+    public int updateProfile(Long userId, String fullName, String email, String phone, String skillLevel) {
         return jdbcTemplate.update(
-                "UPDATE users SET full_name = ?, phone = ?, skill_level = ? WHERE user_id = ? AND active_yn = 1",
+                "UPDATE users SET full_name = ?, email = ?, phone = ?, skill_level = ? WHERE user_id = ? AND active_yn = 1",
                 fullName,
+                email,
                 phone,
                 skillLevel,
                 userId
+        );
+    }
+
+    public record PlayerDirectoryItem(
+            Long userId,
+            String fullName,
+            String skillLevel
+    ) {}
+
+    public List<PlayerDirectoryItem> findActivePlayers(Long excludeUserId, String skillLevel, String query) {
+        StringBuilder sql = new StringBuilder("""
+            SELECT user_id, full_name, skill_level
+            FROM users
+            WHERE active_yn = 1
+              AND role = 'PLAYER'
+              AND user_id <> ?
+            """);
+        List<Object> params = new ArrayList<>();
+        params.add(excludeUserId);
+        if (skillLevel != null && !skillLevel.isBlank()) {
+            sql.append(" AND UPPER(skill_level) = UPPER(?)");
+            params.add(skillLevel.trim());
+        }
+        if (query != null && !query.isBlank()) {
+            sql.append(" AND LOWER(full_name) LIKE ?");
+            params.add("%" + query.trim().toLowerCase() + "%");
+        }
+        sql.append(" ORDER BY full_name ASC LIMIT 50");
+
+        return jdbcTemplate.query(
+                sql.toString(),
+                ps -> {
+                    for (int i = 0; i < params.size(); i++) {
+                        ps.setObject(i + 1, params.get(i));
+                    }
+                },
+                (rs, rowNum) -> new PlayerDirectoryItem(
+                        rs.getLong("user_id"),
+                        rs.getString("full_name"),
+                        rs.getString("skill_level")
+                )
         );
     }
 

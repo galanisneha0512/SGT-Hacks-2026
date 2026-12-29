@@ -36,4 +36,5 @@ public class Facility {
     private BigDecimal startingPrice;
     private Double averageRating;
     private Long reviewCount;
+    private String coverImageUrl;
 }
