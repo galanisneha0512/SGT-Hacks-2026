@@ -6,19 +6,12 @@ import com.quickcourt.exception.ResourceNotFoundException;
 import com.quickcourt.repository.UserRepository;
 import com.quickcourt.repository.UserRepository.PlayerDirectoryItem;
 import com.quickcourt.security.CustomUserDetails;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.core.context.SecurityContext;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -44,14 +37,9 @@ public class UserProfileController {
     ) {}
 
     private final UserRepository userRepository;
-    private final SecurityContextRepository securityContextRepository;
 
-    public UserProfileController(
-            UserRepository userRepository,
-            SecurityContextRepository securityContextRepository
-    ) {
+    public UserProfileController(UserRepository userRepository) {
         this.userRepository = userRepository;
-        this.securityContextRepository = securityContextRepository;
     }
 
     @GetMapping("/me")
@@ -78,9 +66,7 @@ public class UserProfileController {
     @PutMapping("/me")
     public ResponseEntity<AdminUserResponse> updateProfile(
             @Valid @RequestBody UpdateProfileRequest request,
-            @AuthenticationPrincipal CustomUserDetails user,
-            HttpServletRequest httpRequest,
-            HttpServletResponse httpResponse
+            @AuthenticationPrincipal CustomUserDetails user
     ) {
         String email = (request.email() == null || request.email().isBlank())
                 ? user.getEmail()
@@ -106,24 +92,7 @@ public class UserProfileController {
 
         userRepository.updateProfile(user.getUserId(), fullName, email, phone, skill);
 
-        // Refresh Spring Security session principal so /api/auth/me reflects the updated email immediately
-        CustomUserDetails updatedPrincipal = new CustomUserDetails(
-                user.getUserId(),
-                fullName,
-                email,
-                phone,
-                user.getPassword(),
-                user.getRole(),
-                user.isEnabled()
-        );
-        Authentication refreshedAuth = UsernamePasswordAuthenticationToken.authenticated(
-                updatedPrincipal, null, updatedPrincipal.getAuthorities()
-        );
-        SecurityContext context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(refreshedAuth);
-        SecurityContextHolder.setContext(context);
-        securityContextRepository.saveContext(context, httpRequest, httpResponse);
-
+        // SessionAuthFilter reads fresh user fields from DB on every request
         return ResponseEntity.ok(
                 userRepository.findAdminUserById(user.getUserId())
                         .orElseThrow(() -> new ResourceNotFoundException("User not found"))

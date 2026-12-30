@@ -1,10 +1,10 @@
 package com.quickcourt.config;
 
+import com.quickcourt.security.SessionAuthFilter;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.web.servlet.ServletContextInitializer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -18,8 +18,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
-import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -44,29 +43,8 @@ public class SecurityConfig {
         return config.getAuthenticationManager();
     }
 
-    @Bean
-    public SecurityContextRepository securityContextRepository() {
-        return new HttpSessionSecurityContextRepository();
-    }
-
     @org.springframework.beans.factory.annotation.Value("${ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:5713,http://127.0.0.1:5713}")
     private String allowedOriginsEnv;
-
-    @org.springframework.beans.factory.annotation.Value("${COOKIE_SECURE:false}")
-    private boolean cookieSecure;
-
-    @org.springframework.beans.factory.annotation.Value("${COOKIE_SAME_SITE:Lax}")
-    private String cookieSameSite;
-
-    @Bean
-    public ServletContextInitializer sessionCookieInitializer() {
-        return servletContext -> {
-            servletContext.getSessionCookieConfig().setHttpOnly(true);
-            servletContext.getSessionCookieConfig().setSecure(cookieSecure);
-            servletContext.getSessionCookieConfig().setPath("/");
-            servletContext.getSessionCookieConfig().setAttribute("SameSite", cookieSameSite);
-        };
-    }
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
@@ -75,10 +53,10 @@ public class SecurityConfig {
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .toList();
-        config.setAllowedOrigins(origins);
+        config.setAllowedOriginPatterns(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
-        config.setAllowCredentials(true); // Required for cookies (JSESSIONID)
+        config.setAllowCredentials(true); // Required for cookies (QC_SESSION)
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
@@ -88,18 +66,18 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            SecurityContextRepository securityContextRepository
+            SessionAuthFilter sessionAuthFilter
     ) throws Exception {
         http
                 .cors(Customizer.withDefaults())
-                // Disabled for local API testing; enable CookieCsrfTokenRepository in production
+                // Disabled for API usage; enable CookieCsrfTokenRepository in production if needed
                 .csrf(csrf -> csrf.disable())
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable())
-                .securityContext(sc -> sc.securityContextRepository(securityContextRepository))
                 .sessionManagement(session -> session
-                        .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
+                .addFilterBefore(sessionAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) -> {
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);

@@ -531,77 +531,77 @@ export default function Navbar({ unreadCount = 0, onOpenMenu = () => {} }) {
             )}
           </div>
 
-          {/* Profile Dropdown */}
-          <div className="relative" ref={profileRef}>
-            <button
-              type="button"
-              onClick={() => {
-                setProfileMenu((o) => !o);
-                setCityMenu(false);
-                setBellMenu(false);
-              }}
-              className="flex cursor-pointer items-center gap-2.5 rounded-xl py-1 pl-1 pr-1.5 transition hover:bg-[#f4f7f5] active:scale-[0.98] sm:pr-2"
-            >
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-[#eaf3ed] text-xs font-bold text-[#18422f]">
-                {initials}
-              </span>
-              <div className="hidden text-left leading-tight sm:block">
-                <p className="max-w-[130px] truncate text-sm font-bold text-[#111814]">
-                  {displayName}
-                </p>
-                <p className="text-[11px] font-medium text-[#66716b]">{displayRole}</p>
-              </div>
-              <IconChevronDown className={`hidden h-3.5 w-3.5 text-[#66716b] transition-transform sm:block ${profileMenu ? 'rotate-180' : ''}`} />
-            </button>
+          {/* Auth / Profile Controls */}
+          {user ? (
+            <div className="relative" ref={profileRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileMenu((o) => !o);
+                  setCityMenu(false);
+                  setBellMenu(false);
+                }}
+                className="flex cursor-pointer items-center gap-2.5 rounded-xl py-1 pl-1 pr-1.5 transition hover:bg-[#f4f7f5] active:scale-[0.98] sm:pr-2"
+              >
+                <span className="grid h-9 w-9 place-items-center rounded-full bg-[#18422f] text-xs font-bold text-white">
+                  {initials}
+                </span>
+                <div className="hidden text-left leading-tight sm:block">
+                  <p className="max-w-[130px] truncate text-sm font-bold text-[#111814]">
+                    {displayName}
+                  </p>
+                  <p className="text-[11px] font-semibold text-[#18422f]">{displayRole}</p>
+                </div>
+                <IconChevronDown className={`hidden h-3.5 w-3.5 text-[#66716b] transition-transform sm:block ${profileMenu ? 'rotate-180' : ''}`} />
+              </button>
 
-            {profileMenu && (
-              <div className="animate-pop-in absolute right-0 z-50 mt-2 w-48 rounded-2xl border border-[#e4e9e6] bg-white p-1.5 shadow-xl shadow-black/15">
-                {user ? (
-                  <>
-                    <Link
-                      to={role === 'OWNER' ? '/manager/profile' : '/user/profile'}
-                      onClick={() => setProfileMenu(false)}
-                      className="block rounded-xl px-3 py-2 text-sm font-medium text-[#111814] hover:bg-[#f4f7f5]"
-                    >
-                      Your profile
-                    </Link>
-                    <Link
-                      to="/user/bookings"
-                      onClick={() => setProfileMenu(false)}
-                      className="block rounded-xl px-3 py-2 text-sm font-medium text-[#111814] hover:bg-[#f4f7f5]"
-                    >
-                      My bookings
-                    </Link>
-                    <div className="my-1 border-t border-[#ecefee]" />
-                    <button
-                      type="button"
-                      onClick={handleLogout}
-                      className="w-full cursor-pointer rounded-xl px-3 py-2 text-left text-sm font-semibold text-[#a33333] hover:bg-rose-50"
-                    >
-                      Sign out
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <Link
-                      to="/login"
-                      onClick={() => setProfileMenu(false)}
-                      className="block rounded-xl px-3 py-2 text-sm font-semibold text-[#18422f] hover:bg-[#eaf3ed]"
-                    >
-                      Sign in
-                    </Link>
-                    <Link
-                      to="/register"
-                      onClick={() => setProfileMenu(false)}
-                      className="block rounded-xl px-3 py-2 text-sm font-medium text-[#111814] hover:bg-[#f4f7f5]"
-                    >
-                      Create account
-                    </Link>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
+              {profileMenu && (
+                <div className="animate-pop-in absolute right-0 z-50 mt-2 w-52 rounded-2xl border border-[#e4e9e6] bg-white p-1.5 shadow-xl shadow-black/15">
+                  <div className="border-b border-[#ecefee] px-3 py-2">
+                    <p className="truncate text-sm font-bold text-[#111814]">{displayName}</p>
+                    <p className="text-[11px] font-semibold text-[#18422f]">{displayRole} account</p>
+                  </div>
+                  <Link
+                    to={role === 'OWNER' ? '/manager/profile' : '/user/profile'}
+                    onClick={() => setProfileMenu(false)}
+                    className="mt-1 block rounded-xl px-3 py-2 text-sm font-medium text-[#111814] hover:bg-[#f4f7f5]"
+                  >
+                    Your profile
+                  </Link>
+                  <Link
+                    to="/user/bookings"
+                    onClick={() => setProfileMenu(false)}
+                    className="block rounded-xl px-3 py-2 text-sm font-medium text-[#111814] hover:bg-[#f4f7f5]"
+                  >
+                    My bookings
+                  </Link>
+                  <div className="my-1 border-t border-[#ecefee]" />
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full cursor-pointer rounded-xl px-3 py-2 text-left text-sm font-semibold text-[#a33333] hover:bg-rose-50"
+                  >
+                    Sign out
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <Link
+                to="/register"
+                className="hidden whitespace-nowrap rounded-xl border border-[#e4e9e6] bg-white px-3 py-2 text-xs font-bold text-[#18422f] transition hover:bg-[#f4f7f5] sm:inline-flex"
+              >
+                Create account
+              </Link>
+              <Link
+                to="/login"
+                className="inline-flex whitespace-nowrap rounded-xl bg-[#18422f] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#123324] active:scale-95"
+              >
+                Sign in
+              </Link>
+            </div>
+          )}
         </div>
       </div>
     </header>

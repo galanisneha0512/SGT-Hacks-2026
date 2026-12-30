@@ -1,5 +1,6 @@
-const BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api";
+const BASE_URL = import.meta.env.PROD
+  ? "/api"
+  : import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api";
 
 export async function uploadFile(file) {
   const form = new FormData();
