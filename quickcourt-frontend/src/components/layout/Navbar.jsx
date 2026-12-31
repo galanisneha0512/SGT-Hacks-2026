@@ -258,8 +258,8 @@ export default function Navbar({ unreadCount = 0, onOpenMenu = () => {} }) {
                 setSearchOpen(true);
               }}
               onKeyDown={handleSearchKeyDown}
-              placeholder="Search venues, sports or areas..."
-              className="w-full rounded-xl border border-[#e4e9e6] bg-[#fafbfa] py-2.5 pl-10 pr-14 text-sm text-[#111814] placeholder:text-[#7c8781] outline-none transition focus:border-[#18422f] focus:bg-white focus:ring-2 focus:ring-[#e5f0ea]"
+              placeholder="Search venues..."
+              className="w-full rounded-xl border border-[#e4e9e6] bg-[#fafbfa] py-2.5 pl-9 pr-3 text-sm text-[#111814] placeholder:text-[#7c8781] outline-none transition focus:border-[#18422f] focus:bg-white focus:ring-2 focus:ring-[#e5f0ea] sm:pl-10 sm:pr-14"
             />
             {query ? (
               <button

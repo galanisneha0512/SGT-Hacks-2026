@@ -252,7 +252,7 @@ public class CourtService {
                 reason = overlappingBlock.getReason();
             } else if (isBooked) {
                 status = SlotStatus.BOOKED;
-            } else if (!slotEnd.isAfter(now)) {
+            } else if (!slotStart.isAfter(now)) {
                 status = SlotStatus.PAST;
             } else {
                 status = SlotStatus.AVAILABLE;

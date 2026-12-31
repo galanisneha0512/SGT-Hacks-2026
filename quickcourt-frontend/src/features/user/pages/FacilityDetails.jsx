@@ -84,12 +84,14 @@ export default function FacilityDetails() {
   // WhatsApp Reminder State
   const [waEnabled, setWaEnabled] = useState(true);
   const [waCountry, setWaCountry] = useState('+91');
-  const [waNumber, setWaNumber] = useState(() => {
-    const existing = getSavedWhatsAppPhone() || user?.phone || '';
-    const digits = existing.replace(/\D/g, '');
-    return digits.length > 10 && digits.startsWith('91') ? digits.slice(2) : digits.slice(-10);
-  });
+  const [waNumber, setWaNumber] = useState('');
   const [reminderLead, setReminderLead] = useState(60);
+
+  useEffect(() => {
+    const existing = user ? user.phone || getSavedWhatsAppPhone() || '' : '';
+    const digits = existing.replace(/\D/g, '');
+    setWaNumber(digits.length > 10 && digits.startsWith('91') ? digits.slice(2) : digits.slice(-10));
+  }, [user?.userId, user?.phone]);
 
   const [loading, setLoading] = useState(true);
   const [slotsLoading, setSlotsLoading] = useState(false);
@@ -98,9 +100,22 @@ export default function FacilityDetails() {
   const [error, setError] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('UPI');
   const [highlightPayment, setHighlightPayment] = useState(false);
+  const [paymentVisible, setPaymentVisible] = useState(false);
 
   const slotsSectionRef = useRef(null);
   const paymentSectionRef = useRef(null);
+
+  // Hide the floating mobile "Pay below" bar once the payment section is in view
+  useEffect(() => {
+    const el = paymentSectionRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver(
+      ([entry]) => setPaymentVisible(entry.isIntersecting),
+      { threshold: 0.15 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [loading, facility?.facilityId]);
 
   const scrollToSection = useCallback((ref) => {
     if (ref?.current) {
@@ -329,9 +344,17 @@ export default function FacilityDetails() {
     );
   }
 
+  const nowMs = Date.now();
   const allSlots = (availability?.slots || []).map((s) => {
-    const h = new Date(s.startTime).getHours();
-    return { ...s, period: s.period || (h < 12 ? 'MORNING' : h < 17 ? 'AFTERNOON' : 'EVENING') };
+    const startDate = new Date(s.startTime);
+    const h = startDate.getHours();
+    const status =
+      s.status === 'AVAILABLE' && startDate.getTime() <= nowMs ? 'PAST' : s.status;
+    return {
+      ...s,
+      status,
+      period: s.period || (h < 12 ? 'MORNING' : h < 17 ? 'AFTERNOON' : 'EVENING'),
+    };
   });
 
   const visibleSlots =
@@ -824,8 +847,8 @@ export default function FacilityDetails() {
         </div>
       </div>
 
-      {/* Floating Mobile Slot Selection Bar — smoothly jumps to Payment below */}
-      {selectedSlots.length > 0 && (
+      {/* Floating Mobile Slot Selection Bar — hides automatically once Payment is in view */}
+      {selectedSlots.length > 0 && !paymentVisible && (
         <div className="animate-pop-in fixed inset-x-3 bottom-[72px] z-20 flex items-center justify-between gap-3 rounded-2xl border border-[#18422f]/30 bg-[#18422f] px-4 py-3 text-white shadow-xl lg:hidden">
           <div>
             <p className="text-[11px] font-medium text-[#cde2d6]">

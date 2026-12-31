@@ -182,10 +182,11 @@ public class BookingRepository {
                AND b.court_id = ?
                AND b.start_time = ?
                AND b.end_time = ?
-               AND b.created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)
+               AND b.created_at >= ?
              ORDER BY b.booking_id DESC
              LIMIT 1
             """;
+        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(holdMinutes);
         return jdbcTemplate.query(
                 sql,
                 ps -> {
@@ -193,7 +194,7 @@ public class BookingRepository {
                     ps.setLong(2, courtId);
                     ps.setTimestamp(3, Timestamp.valueOf(startTime));
                     ps.setTimestamp(4, Timestamp.valueOf(endTime));
-                    ps.setInt(5, holdMinutes);
+                    ps.setTimestamp(5, Timestamp.valueOf(cutoff));
                 },
                 BOOKING_ROW_MAPPER
         ).stream().findFirst();
@@ -232,9 +233,9 @@ public class BookingRepository {
                 cancellation_reason = 'Payment window expired'
             WHERE active_yn = 1
               AND booking_status = 'PENDING'
-              AND created_at < DATE_SUB(NOW(), INTERVAL ? MINUTE)
+              AND created_at < ?
             """;
-        return jdbcTemplate.update(sql, holdMinutes);
+        return jdbcTemplate.update(sql, Timestamp.valueOf(LocalDateTime.now().minusMinutes(holdMinutes)));
     }
 
     public int completePastConfirmedBookings() {
@@ -243,9 +244,9 @@ public class BookingRepository {
             SET booking_status = 'COMPLETED'
             WHERE active_yn = 1
               AND booking_status = 'CONFIRMED'
-              AND end_time <= NOW()
+              AND end_time <= ?
             """;
-        return jdbcTemplate.update(sql);
+        return jdbcTemplate.update(sql, Timestamp.valueOf(LocalDateTime.now()));
     }
 
     public Long save(Booking booking) {
