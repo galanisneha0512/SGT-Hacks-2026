@@ -41,8 +41,19 @@ export default function Login() {
           Sign in to QuickCourt
         </h1>
         <p className="mt-1.5 text-sm text-[#66716b]">
-          Book courts, manage your venues, or access the admin console.
+          One sign-in works for all roles — we automatically open your dashboard.
         </p>
+        <div className="mt-3 grid grid-cols-3 gap-1.5 text-center text-[11px] font-semibold">
+          <span className="rounded-lg border border-[#e4e9e6] bg-[#f7faf8] px-2 py-1.5 text-[#18422f]">
+            Player
+          </span>
+          <span className="rounded-lg border border-[#e4e9e6] bg-[#f7faf8] px-2 py-1.5 text-[#18422f]">
+            Facility Owner
+          </span>
+          <span className="rounded-lg border border-[#e4e9e6] bg-[#f7faf8] px-2 py-1.5 text-[#18422f]">
+            Admin
+          </span>
+        </div>
       </div>
 
       <form className="space-y-4" onSubmit={submit}>
@@ -53,7 +64,7 @@ export default function Login() {
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@example.com"
+          placeholder="you@gmail.com"
         />
         <Input
           label="Password"

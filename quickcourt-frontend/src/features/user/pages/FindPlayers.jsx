@@ -141,6 +141,34 @@ export default function FindPlayers() {
       }
       actions={<MiniCalendar value={preferredDate} onChange={setPreferredDate} align="right" />}
     >
+      {!user && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#cde2d6] bg-[#eaf3ed] px-4 py-3.5">
+          <div>
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#18422f]">
+              Player feature · Guest preview
+            </p>
+            <p className="mt-0.5 text-xs text-[#3b4741]">
+              Sign in with a <strong>Player</strong> account to see real QuickCourt players and send live match invites.
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <Link to="/login" state={{ from: '/user/find-players' }}>
+              <Button size="sm">Sign in</Button>
+            </Link>
+            <Link to="/register">
+              <Button variant="secondary" size="sm">Create account</Button>
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {user && String(user.role || '').toUpperCase() !== 'PLAYER' && (
+        <div className="mb-5 rounded-2xl border border-[#ecd8b0] bg-[#fcf4e6] px-4 py-3 text-xs text-[#8a5a10]">
+          You are signed in as <strong>{user.role}</strong>. Find Players is designed for{' '}
+          <strong>Player</strong> accounts inviting teammates to open matches.
+        </div>
+      )}
+
       {feedback && (
         <div className="animate-pop-in mb-4 rounded-xl border border-[#bdd9c7] bg-[#eaf3ed] px-4 py-3 text-sm font-medium text-[#18422f]">
           ✓ {feedback}

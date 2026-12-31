@@ -271,6 +271,7 @@ public class MatchRepository {
     public record MatchParticipantContact(
             Long userId,
             String fullName,
+            String email,
             String phone,
             String skillLevel,
             boolean host
@@ -278,7 +279,7 @@ public class MatchRepository {
 
     public List<MatchParticipantContact> findJoinedParticipants(Long matchId, Long hostUserId) {
         String sql = """
-            SELECT u.user_id, u.full_name, u.phone, u.skill_level
+            SELECT u.user_id, u.full_name, u.email, u.phone, u.skill_level
             FROM match_participants mp
             JOIN users u ON u.user_id = mp.user_id
             WHERE mp.match_id = ?
@@ -296,6 +297,7 @@ public class MatchRepository {
                 (rs, rowNum) -> new MatchParticipantContact(
                         rs.getLong("user_id"),
                         rs.getString("full_name"),
+                        rs.getString("email"),
                         rs.getString("phone"),
                         rs.getString("skill_level"),
                         rs.getLong("user_id") == hostUserId

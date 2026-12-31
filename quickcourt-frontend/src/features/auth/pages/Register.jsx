@@ -74,7 +74,7 @@ export default function Register() {
           type="email"
           required
           maxLength={150}
-          placeholder="arjun@example.com"
+          placeholder="arjun@gmail.com"
           value={form.email}
           onChange={change}
         />
@@ -96,11 +96,15 @@ export default function Register() {
               onChange={change}
               className="w-full rounded-xl border border-[#e4e9e6] bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-[#18422f] focus:ring-2 focus:ring-[#e5f0ea]"
             >
-              <option value="PLAYER">Player</option>
-              <option value="OWNER">Facility Owner</option>
+              <option value="PLAYER">Player — Book &amp; join matches</option>
+              <option value="OWNER">Facility Owner — List &amp; manage venues</option>
             </select>
           </label>
         </div>
+        <p className="text-[11px] text-[#66716b]">
+          Choose <strong>Player</strong> to book courts and find teammates, or{' '}
+          <strong>Facility Owner</strong> to list and manage your sports venues.
+        </p>
         <Input
           label="Password"
           name="password"

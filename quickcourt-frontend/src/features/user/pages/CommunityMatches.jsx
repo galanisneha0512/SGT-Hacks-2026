@@ -146,10 +146,12 @@ export default function CommunityMatches() {
       const joined = myMatchIds.includes(m.matchId);
       if (joined) {
         await matchService.leave(m.matchId);
+        await load();
       } else {
         await matchService.join(m.matchId);
+        await load();
+        await openMatchDetails(m);
       }
-      await load();
     } catch (err) {
       setError(err.message || 'Could not update match participation');
     } finally {
@@ -329,7 +331,7 @@ export default function CommunityMatches() {
 
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Button variant="secondary" size="sm" onClick={() => openMatchDetails(m)}>
-                    Match details
+                    {isJoined || isHost ? 'Teammates & contact' : 'Match details'}
                   </Button>
                   {isHost && m.isLive && m.matchStatus === 'OPEN' ? (
                     <Button
@@ -401,39 +403,54 @@ export default function CommunityMatches() {
                     return (
                       <div
                         key={t.userId}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e4e9e6] bg-white px-3 py-2 text-xs"
+                        className="flex flex-col gap-2 rounded-lg border border-[#e4e9e6] bg-white px-3 py-2.5 text-xs"
                       >
-                        <div>
-                          <p className="font-semibold text-[#111814]">
-                            {t.fullName}{' '}
-                            {t.host && (
-                              <span className="ml-1 rounded bg-[#eaf3ed] px-1.5 py-0.5 text-[10px] font-bold text-[#18422f]">
-                                Host
-                              </span>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#111814]">
+                              {t.fullName}{' '}
+                              {t.host && (
+                                <span className="ml-1 rounded bg-[#eaf3ed] px-1.5 py-0.5 text-[10px] font-bold text-[#18422f]">
+                                  Host
+                                </span>
+                              )}
+                            </p>
+                            <p className="text-[#66716b]">
+                              {t.skillLevel || 'ALL'} · {t.phone || 'Phone not added'}
+                            </p>
+                            {t.email && (
+                              <p className="truncate text-[#4f5b55]">{t.email}</p>
                             )}
-                          </p>
-                          <p className="text-[#66716b]">
-                            {t.skillLevel || 'ALL'} · {t.phone || 'Phone not added'}
-                          </p>
-                        </div>
-                        {digits.length >= 10 && (
-                          <div className="flex items-center gap-1.5">
-                            <a
-                              href={`tel:+${waPhone}`}
-                              className="rounded-lg border border-[#e4e9e6] bg-[#f7faf8] px-2.5 py-1 font-semibold text-[#111814] hover:bg-[#eaf3ed]"
-                            >
-                              Call
-                            </a>
-                            <a
-                              href={`https://wa.me/${waPhone}?text=${waText}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="rounded-lg bg-[#128C7E] px-2.5 py-1 font-semibold text-white hover:bg-[#0e7266]"
-                            >
-                              WhatsApp
-                            </a>
                           </div>
-                        )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {digits.length >= 10 && (
+                            <>
+                              <a
+                                href={`tel:+${waPhone}`}
+                                className="rounded-lg border border-[#e4e9e6] bg-[#f7faf8] px-2.5 py-1 font-semibold text-[#111814] hover:bg-[#eaf3ed]"
+                              >
+                                Call
+                              </a>
+                              <a
+                                href={`https://wa.me/${waPhone}?text=${waText}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="rounded-lg bg-[#128C7E] px-2.5 py-1 font-semibold text-white hover:bg-[#0e7266]"
+                              >
+                                WhatsApp
+                              </a>
+                            </>
+                          )}
+                          {t.email && (
+                            <a
+                              href={`mailto:${t.email}?subject=${encodeURIComponent(`QuickCourt Match: ${selected.title}`)}`}
+                              className="rounded-lg border border-[#e4e9e6] bg-white px-2.5 py-1 font-semibold text-[#18422f] hover:bg-[#eaf3ed]"
+                            >
+                              Email
+                            </a>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -448,9 +465,10 @@ export default function CommunityMatches() {
               )}
               <Button
                 size="sm"
-                onClick={() => {
-                  toggleJoin(selected);
-                  setSelected(null);
+                onClick={async () => {
+                  const alreadyJoined = myMatchIds.includes(selected.matchId || selected.id);
+                  await toggleJoin(selected);
+                  if (alreadyJoined) setSelected(null);
                 }}
               >
                 {myMatchIds.includes(selected.matchId || selected.id) ? 'Leave match' : 'Join match'}

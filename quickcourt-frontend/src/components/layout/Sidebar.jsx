@@ -21,10 +21,17 @@ export default function Sidebar({
   mobileOpen = false,
   onCloseMobile = () => {},
 }) {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [switcherOpen, setSwitcherOpen] = useState(false);
+
+  async function handleLogout() {
+    setSwitcherOpen(false);
+    onCloseMobile();
+    await logout();
+    navigate('/login');
+  }
 
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     try {
@@ -245,8 +252,54 @@ export default function Sidebar({
             </div>
           </div>
 
-          {/* Bottom Workspace Switcher */}
-          <div className="pt-4">
+          {/* Bottom Account + Workspace Switcher */}
+          <div className="space-y-2 pt-4">
+            {!collapsed && (
+              <div className="rounded-2xl border border-[#e1e7e3] bg-[#fafbfa] p-3">
+                {user ? (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-[#111814]">{user.fullName}</p>
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#18422f]">
+                          {role === 'OWNER' ? 'Facility Owner' : role === 'ADMIN' ? 'Admin' : 'Player'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="shrink-0 cursor-pointer rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-[11px] font-bold text-[#a33333] transition hover:bg-rose-50"
+                      >
+                        Sign out
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-medium text-[#5c6862]">
+                      Browsing as Guest
+                    </p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => navigate('/login')}
+                        className="cursor-pointer rounded-lg bg-[#18422f] px-2 py-1.5 text-[11px] font-bold text-white transition hover:bg-[#123324]"
+                      >
+                        Sign in
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigate('/register')}
+                        className="cursor-pointer rounded-lg border border-[#e1e7e3] bg-white px-2 py-1.5 text-[11px] font-bold text-[#18422f] transition hover:bg-[#eaf3ed]"
+                      >
+                        Sign up
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             <button
               type="button"
               onClick={() => setSwitcherOpen(true)}
@@ -335,17 +388,61 @@ export default function Sidebar({
           </nav>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setSwitcherOpen(true)}
-          className="mt-4 w-full cursor-pointer rounded-2xl border border-[#e1e7e3] bg-[#f8faf8] p-3.5 text-left transition hover:bg-[#eaf3ed]"
-        >
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#18422f]">
-            <IconGrid className="h-4 w-4" />
-            <span>Switch workspace</span>
+        <div className="mt-4 space-y-2">
+          <div className="rounded-2xl border border-[#e1e7e3] bg-[#fafbfa] p-3">
+            {user ? (
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold text-[#111814]">{user.fullName}</p>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#18422f]">
+                    {role === 'OWNER' ? 'Facility Owner' : role === 'ADMIN' ? 'Admin' : 'Player'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="shrink-0 cursor-pointer rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#a33333] hover:bg-rose-50"
+                >
+                  Sign out
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-[11px] font-medium text-[#5c6862]">
+                  Sign in to book courts &amp; join matches
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => goToWorkspace('/login')}
+                    className="cursor-pointer rounded-xl bg-[#18422f] px-3 py-2 text-xs font-bold text-white"
+                  >
+                    Sign in
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => goToWorkspace('/register')}
+                    className="cursor-pointer rounded-xl border border-[#e1e7e3] bg-white px-3 py-2 text-xs font-bold text-[#18422f]"
+                  >
+                    Create account
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
-          <p className="mt-0.5 text-[11px] text-[#66716b]">Player · Owner · Admin</p>
-        </button>
+
+          <button
+            type="button"
+            onClick={() => setSwitcherOpen(true)}
+            className="w-full cursor-pointer rounded-2xl border border-[#e1e7e3] bg-[#f8faf8] p-3.5 text-left transition hover:bg-[#eaf3ed]"
+          >
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#18422f]">
+              <IconGrid className="h-4 w-4" />
+              <span>Switch workspace</span>
+            </div>
+            <p className="mt-0.5 text-[11px] text-[#66716b]">Player · Owner · Admin</p>
+          </button>
+        </div>
       </aside>
 
       {/* Mobile App-Style Fixed Bottom Navigation Bar */}
@@ -408,31 +505,61 @@ export default function Sidebar({
           <button
             type="button"
             onClick={() => goToWorkspace('/user')}
-            className="w-full cursor-pointer rounded-xl border border-[#e1e7e3] bg-white px-4 py-3 text-sm font-semibold text-[#111814] transition hover:border-[#cde2d6] hover:bg-[#f7faf8]"
+            className="w-full cursor-pointer rounded-xl border border-[#e1e7e3] bg-white px-4 py-3 text-left transition hover:border-[#cde2d6] hover:bg-[#f7faf8]"
           >
-            Player workspace
+            <p className="text-sm font-semibold text-[#111814]">Player workspace</p>
+            <p className="text-xs text-[#66716b]">Book courts, join open matches &amp; invite players</p>
           </button>
           <button
             type="button"
             onClick={() => goToWorkspace(role === 'OWNER' || role === 'ADMIN' ? '/manager' : '/login')}
-            className="w-full cursor-pointer rounded-xl border border-[#e1e7e3] bg-white px-4 py-3 text-sm font-semibold text-[#111814] transition hover:border-[#cde2d6] hover:bg-[#f7faf8]"
+            className="w-full cursor-pointer rounded-xl border border-[#e1e7e3] bg-white px-4 py-3 text-left transition hover:border-[#cde2d6] hover:bg-[#f7faf8]"
           >
-            Facility owner workspace
+            <p className="text-sm font-semibold text-[#111814]">Facility owner workspace</p>
+            <p className="text-xs text-[#66716b]">
+              {role === 'OWNER' || role === 'ADMIN'
+                ? 'Manage venues, courts, hours & bookings'
+                : 'Sign in with a Facility Owner account'}
+            </p>
           </button>
           <button
             type="button"
             onClick={() => goToWorkspace(role === 'ADMIN' ? '/admin' : '/login')}
-            className="w-full cursor-pointer rounded-xl border border-[#e1e7e3] bg-white px-4 py-3 text-sm font-semibold text-[#111814] transition hover:border-[#cde2d6] hover:bg-[#f7faf8]"
+            className="w-full cursor-pointer rounded-xl border border-[#e1e7e3] bg-white px-4 py-3 text-left transition hover:border-[#cde2d6] hover:bg-[#f7faf8]"
           >
-            Admin console
+            <p className="text-sm font-semibold text-[#111814]">Admin console</p>
+            <p className="text-xs text-[#66716b]">
+              {role === 'ADMIN'
+                ? 'Approve venues, settle refunds & manage users'
+                : 'Sign in with an Admin account'}
+            </p>
           </button>
-          <button
-            type="button"
-            onClick={() => goToWorkspace('/login')}
-            className="w-full cursor-pointer rounded-xl bg-[#18422f] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#133626]"
-          >
-            {user ? 'Switch account / Sign in' : 'Protected admin sign in'}
-          </button>
+          <div className="flex gap-2 pt-1">
+            {user ? (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex-1 cursor-pointer rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-semibold text-[#a33333] transition hover:bg-rose-100"
+              >
+                Sign out ({user.fullName?.split(' ')[0]})
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => goToWorkspace('/register')}
+                className="flex-1 cursor-pointer rounded-xl border border-[#e1e7e3] bg-white px-4 py-2.5 text-sm font-semibold text-[#18422f] transition hover:bg-[#eaf3ed]"
+              >
+                Create account
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => goToWorkspace('/login')}
+              className="flex-1 cursor-pointer rounded-xl bg-[#18422f] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#133626]"
+            >
+              {user ? 'Switch account' : 'Sign in'}
+            </button>
+          </div>
         </div>
       </Modal>
     </>
