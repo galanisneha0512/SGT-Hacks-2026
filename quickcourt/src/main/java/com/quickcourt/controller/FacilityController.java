@@ -54,11 +54,16 @@ public class FacilityController {
             @RequestParam(required = false) Long sportId,
             @RequestParam(required = false) BigDecimal minPrice,
             @RequestParam(required = false) BigDecimal maxPrice,
+            @RequestParam(required = false) Double lat,
+            @RequestParam(required = false) Double lng,
+            @RequestParam(required = false) Double radiusKm,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size
     ) {
         return ResponseEntity.ok(
-                facilityService.discoverFacilities(query, city, sport, sportId, minPrice, maxPrice, page, size)
+                facilityService.discoverFacilities(
+                        query, city, sport, sportId, minPrice, maxPrice, lat, lng, radiusKm, page, size
+                )
         );
     }
 

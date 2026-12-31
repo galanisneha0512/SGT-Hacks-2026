@@ -27,6 +27,47 @@ export default function ExploreFacilities() {
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
   const [favorites, setFavorites] = useState(() => getFavorites());
+  const [userCoords, setUserCoords] = useState(null);
+  const [radiusKm, setRadiusKm] = useState('');
+  const [geoBusy, setGeoBusy] = useState(false);
+  const [geoMsg, setGeoMsg] = useState('');
+
+  function requestNearby() {
+    if (!navigator.geolocation) {
+      setGeoMsg('Location access is not supported by this browser.');
+      return;
+    }
+    setGeoBusy(true);
+    setGeoMsg('');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserCoords({
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+        });
+        setFilters((p) => ({ ...p, city: '', sort: 'nearest' }));
+        setPage(0);
+        setGeoBusy(false);
+      },
+      (err) => {
+        setGeoBusy(false);
+        setGeoMsg(
+          err.code === 1
+            ? 'Location permission denied. Allow location access in browser settings to sort nearby courts.'
+            : 'Could not detect your location right now.'
+        );
+      },
+      { enableHighAccuracy: false, timeout: 10000 }
+    );
+  }
+
+  function clearNearby() {
+    setUserCoords(null);
+    setRadiusKm('');
+    setGeoMsg('');
+    setFilters((p) => ({ ...p, sort: p.sort === 'nearest' ? 'recommended' : p.sort }));
+    setPage(0);
+  }
 
   useEffect(() => {
     const sync = () => setFavorites(getFavorites());
@@ -62,6 +103,9 @@ export default function ExploreFacilities() {
         city: filters.city,
         sport: filters.sport,
         maxPrice: filters.maxPrice || undefined,
+        lat: userCoords?.lat,
+        lng: userCoords?.lng,
+        radiusKm: userCoords && radiusKm ? Number(radiusKm) : undefined,
         page,
         size: 9,
       })
@@ -81,9 +125,9 @@ export default function ExploreFacilities() {
     return () => {
       active = false;
     };
-  }, [filters.query, filters.city, filters.sport, filters.maxPrice, page]);
+  }, [filters.query, filters.city, filters.sport, filters.maxPrice, userCoords, radiusKm, page]);
 
-  const isShowcase = offline || data.items.length === 0;
+  const isShowcase = offline;
   const rawItems = isShowcase ? SAMPLE_SHOWCASE_VENUES : data.items;
 
   let visible = rawItems.filter((v) => {
@@ -124,7 +168,11 @@ export default function ExploreFacilities() {
     return true;
   });
 
-  if (filters.sort === 'rating') {
+  if (filters.sort === 'nearest' && userCoords) {
+    visible = [...visible].sort(
+      (a, b) => Number(a.distanceKm ?? 99999) - Number(b.distanceKm ?? 99999)
+    );
+  } else if (filters.sort === 'rating') {
     visible = [...visible].sort(
       (a, b) =>
         Number(b.averageRating ?? b.rating ?? 0) - Number(a.averageRating ?? a.rating ?? 0)
@@ -211,6 +259,7 @@ export default function ExploreFacilities() {
             className="w-full rounded-xl border border-[#e4e9e6] bg-white px-3.5 py-2.5 text-sm text-[#111814] outline-none focus:border-[#18422f] focus:ring-2 focus:ring-[#e5f0ea]"
           >
             <option value="recommended">Recommended</option>
+            {userCoords && <option value="nearest">Nearest first</option>}
             <option value="rating">Highest rated</option>
             <option value="price_asc">Price: low to high</option>
           </select>
@@ -253,6 +302,43 @@ export default function ExploreFacilities() {
             <IconHeart className="h-3.5 w-3.5 shrink-0" filled={filters.favoritesOnly} />
             <span>Saved ({favorites.length})</span>
           </button>
+
+          {!userCoords ? (
+            <button
+              type="button"
+              onClick={requestNearby}
+              disabled={geoBusy}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#cde2d6] bg-[#eaf3ed] px-3.5 py-2 text-xs font-bold text-[#18422f] transition hover:bg-[#dceade] active:scale-95 disabled:opacity-60"
+            >
+              <span>{geoBusy ? 'Locating...' : 'Near me'}</span>
+            </button>
+          ) : (
+            <div className="inline-flex shrink-0 items-center gap-1.5">
+              <select
+                value={radiusKm}
+                onChange={(e) => {
+                  setRadiusKm(e.target.value);
+                  setPage(0);
+                }}
+                aria-label="Distance radius"
+                className="rounded-xl border border-[#cde2d6] bg-[#eaf3ed] px-2.5 py-2 text-xs font-bold text-[#18422f] outline-none"
+              >
+                <option value="">Any distance</option>
+                <option value="5">Within 5 km</option>
+                <option value="10">Within 10 km</option>
+                <option value="20">Within 20 km</option>
+                <option value="50">Within 50 km</option>
+              </select>
+              <button
+                type="button"
+                onClick={clearNearby}
+                className="cursor-pointer rounded-xl border border-[#e4e9e6] bg-white px-2.5 py-2 text-xs font-bold text-[#66716b] hover:bg-[#f7faf8]"
+                title="Clear location filter"
+              >
+                ✕
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Count + Animated Grid / List Toggle */}
@@ -281,6 +367,12 @@ export default function ExploreFacilities() {
           </div>
         </div>
       </div>
+
+      {geoMsg && (
+        <div className="mb-4 rounded-xl border border-[#ecd8b0] bg-[#fcf4e6] px-4 py-2.5 text-xs text-[#8a5a10]">
+          {geoMsg}
+        </div>
+      )}
 
       {loading ? (
         <Loader label="Loading venues..." />

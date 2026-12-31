@@ -13,6 +13,9 @@ public record FacilitySummaryResponse(
         String city,
         String state,
         String address,
+        BigDecimal latitude,
+        BigDecimal longitude,
+        Double distanceKm,
         FacilityStatus approvalStatus,
         List<SportInfo> sports,
         BigDecimal startingPrice,
@@ -21,12 +24,19 @@ public record FacilitySummaryResponse(
         String coverImageUrl
 ) {
     public static FacilitySummaryResponse from(Facility f) {
+        return from(f, null);
+    }
+
+    public static FacilitySummaryResponse from(Facility f, Double distanceKm) {
         return new FacilitySummaryResponse(
                 f.getFacilityId(),
                 f.getFacilityName(),
                 f.getCity(),
                 f.getState(),
                 f.getAddress(),
+                f.getLatitude(),
+                f.getLongitude(),
+                distanceKm,
                 f.getApprovalStatus(),
                 f.getSports(),
                 f.getStartingPrice(),

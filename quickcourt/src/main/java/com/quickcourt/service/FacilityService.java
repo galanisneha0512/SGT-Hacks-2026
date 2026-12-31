@@ -72,11 +72,53 @@ public class FacilityService {
             int page,
             int size
     ) {
+        return discoverFacilities(query, city, sport, sportId, minPrice, maxPrice, null, null, null, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public PagedResponse<FacilitySummaryResponse> discoverFacilities(
+            String query,
+            String city,
+            String sport,
+            Long sportId,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            Double lat,
+            Double lng,
+            Double radiusKm,
+            int page,
+            int size
+    ) {
         if (minPrice != null && maxPrice != null && maxPrice.compareTo(minPrice) < 0) {
             throw new IllegalArgumentException("maxPrice must be greater than or equal to minPrice");
         }
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
+
+        if (lat != null && lng != null) {
+            // Fetch matching venues and sort accurately by Haversine distance
+            List<FacilitySummaryResponse> ranked = facilityRepository
+                    .searchApproved(query, city, sport, sportId, minPrice, maxPrice, 0, 200)
+                    .stream()
+                    .map(f -> {
+                        Double dist = (f.getLatitude() != null && f.getLongitude() != null)
+                                ? haversineKm(lat, lng, f.getLatitude().doubleValue(), f.getLongitude().doubleValue())
+                                : null;
+                        return FacilitySummaryResponse.from(f, dist);
+                    })
+                    .filter(s -> radiusKm == null || (s.distanceKm() != null && s.distanceKm() <= radiusKm))
+                    .sorted((a, b) -> {
+                        if (a.distanceKm() == null && b.distanceKm() == null) return 0;
+                        if (a.distanceKm() == null) return 1;
+                        if (b.distanceKm() == null) return -1;
+                        return Double.compare(a.distanceKm(), b.distanceKm());
+                    })
+                    .toList();
+
+            int from = Math.min(safePage * safeSize, ranked.size());
+            int to = Math.min(from + safeSize, ranked.size());
+            return PagedResponse.of(ranked.subList(from, to), safePage, safeSize, ranked.size());
+        }
 
         List<FacilitySummaryResponse> items = facilityRepository
                 .searchApproved(query, city, sport, sportId, minPrice, maxPrice, safePage, safeSize)
@@ -86,6 +128,17 @@ public class FacilityService {
 
         long totalItems = facilityRepository.countApproved(query, city, sport, sportId, minPrice, maxPrice);
         return PagedResponse.of(items, safePage, safeSize, totalItems);
+    }
+
+    private double haversineKm(double lat1, double lng1, double lat2, double lng2) {
+        double r = 6371.0;
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLng = Math.toRadians(lng2 - lng1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
+                * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return Math.round(r * c * 10.0) / 10.0;
     }
 
     @Transactional(readOnly = true)

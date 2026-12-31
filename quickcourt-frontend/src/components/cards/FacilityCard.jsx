@@ -104,6 +104,11 @@ export default function FacilityCard({ facility = {}, index = 0, layout = 'grid'
             <p className="mt-1 inline-flex items-center gap-1 text-xs text-[#66716b]">
               <IconPin className="h-3.5 w-3.5" />
               {[facility.address, facility.city].filter(Boolean).join(', ') || 'Mumbai'}
+              {facility.distanceKm != null && (
+                <span className="ml-1.5 rounded-full bg-[#eaf3ed] px-2 py-0.5 text-[10px] font-bold text-[#18422f] tabular-nums">
+                  {Number(facility.distanceKm).toFixed(1)} km
+                </span>
+              )}
             </p>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {(sports.length > 0 ? sports.slice(0, 3) : [{ sportId: 'p', sportName: primarySport }]).map((s) => (
@@ -187,6 +192,11 @@ export default function FacilityCard({ facility = {}, index = 0, layout = 'grid'
         <p className="mt-1 inline-flex items-center gap-1 text-xs text-[#66716b]">
           <IconPin className="h-3.5 w-3.5 shrink-0" />
           <span className="truncate">{facility.city || 'Mumbai'}</span>
+          {facility.distanceKm != null && (
+            <span className="ml-auto shrink-0 rounded-full bg-[#eaf3ed] px-2 py-0.5 text-[10px] font-bold text-[#18422f] tabular-nums">
+              {Number(facility.distanceKm).toFixed(1)} km
+            </span>
+          )}
         </p>
 
         <div className="mt-2.5 flex flex-wrap gap-1.5">
