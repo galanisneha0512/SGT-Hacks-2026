@@ -16,4 +16,10 @@ public class CreateBookingRequest {
 
     @NotNull(message = "End time is required")
     private LocalDateTime endTime;
+
+    /**
+     * When true, allows 15-minute aligned custom start/end times (min 30 min)
+     * with pro-rated pricing instead of strict fixed-slot boundaries.
+     */
+    private boolean flexible;
 }

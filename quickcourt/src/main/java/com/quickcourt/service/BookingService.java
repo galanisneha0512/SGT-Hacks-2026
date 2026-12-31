@@ -134,17 +134,37 @@ public class BookingService {
 
         long totalMinutes = Duration.between(startTime, endTime).toMinutes();
         int slotDuration = court.slotDurationMinutes();
-        if (totalMinutes <= 0 || totalMinutes % slotDuration != 0) {
-            throw new IllegalArgumentException(
-                    "Booking duration must be a multiple of " + slotDuration + " minutes"
-            );
-        }
+        BigDecimal baseAmount;
 
-        long offsetMinutes = Duration.between(dayStart, startTime).toMinutes();
-        if (offsetMinutes % slotDuration != 0) {
-            throw new IllegalArgumentException(
-                    "Start time must align with " + slotDuration + "-minute slots starting at " + opensAt
-            );
+        if (request.isFlexible()) {
+            // Flexible mid-slot booking: 15-min increments, minimum 30 min, pro-rated pricing
+            if (totalMinutes < 30 || totalMinutes % 15 != 0) {
+                throw new IllegalArgumentException(
+                        "Flexible booking duration must be at least 30 minutes and in 15-minute steps"
+                );
+            }
+            if (startTime.getMinute() % 15 != 0 || startTime.getSecond() != 0) {
+                throw new IllegalArgumentException(
+                        "Flexible start time must align to a 15-minute boundary (e.g. :00, :15, :30, :45)"
+                );
+            }
+            baseAmount = court.pricePerSlot()
+                    .multiply(BigDecimal.valueOf(totalMinutes))
+                    .divide(BigDecimal.valueOf(slotDuration), 2, RoundingMode.HALF_UP);
+        } else {
+            if (totalMinutes <= 0 || totalMinutes % slotDuration != 0) {
+                throw new IllegalArgumentException(
+                        "Booking duration must be a multiple of " + slotDuration + " minutes"
+                );
+            }
+            long offsetMinutes = Duration.between(dayStart, startTime).toMinutes();
+            if (offsetMinutes % slotDuration != 0) {
+                throw new IllegalArgumentException(
+                        "Start time must align with " + slotDuration + "-minute slots starting at " + opensAt
+                );
+            }
+            long slotCount = totalMinutes / slotDuration;
+            baseAmount = court.pricePerSlot().multiply(BigDecimal.valueOf(slotCount));
         }
 
         if (courtBlockRepository.existsOverlap(court.courtId(), startTime, endTime)) {
@@ -164,8 +184,6 @@ public class BookingService {
             return BookingResponse.from(existingPending.get());
         }
 
-        long slotCount = totalMinutes / slotDuration;
-        BigDecimal baseAmount = court.pricePerSlot().multiply(BigDecimal.valueOf(slotCount));
         BigDecimal discountAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         BigDecimal finalAmount = baseAmount.subtract(discountAmount);
 

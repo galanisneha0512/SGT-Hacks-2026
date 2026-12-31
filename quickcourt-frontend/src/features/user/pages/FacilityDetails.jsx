@@ -76,6 +76,16 @@ export default function FacilityDetails() {
   const [selectedCourtId, setSelectedCourtId] = useState('');
   const [date, setDate] = useState(() => toIso(new Date()));
   const [periodFilter, setPeriodFilter] = useState('ALL');
+  const [bookingMode, setBookingMode] = useState('FIXED'); // FIXED | FLEXIBLE
+  const [flexStart, setFlexStart] = useState(() => {
+    const now = new Date();
+    const mins = now.getHours() * 60 + now.getMinutes();
+    const rounded = Math.ceil((mins + 5) / 15) * 15;
+    const h = Math.min(22, Math.floor(rounded / 60));
+    const m = rounded % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  });
+  const [flexDuration, setFlexDuration] = useState(45);
   const [availability, setAvailability] = useState(null);
   const [selectedSlots, setSelectedSlots] = useState([]);
   const [saved, setSaved] = useState(() => getFavorites().includes(String(facilityId)));
@@ -241,10 +251,81 @@ export default function FacilityDetails() {
     setTimeout(() => setHeartAnim(false), 380);
   }
 
-  const totalAmount = selectedSlots.reduce((sum, s) => sum + (Number(s.price) || 0), 0);
+  // Compute flexible mid-slot booking quote & smart free-window suggestions
+  const flexQuote = useMemo(() => {
+    if (bookingMode !== 'FLEXIBLE' || !activeCourt || !availability || availability.closed) {
+      return null;
+    }
+    const [sh, sm] = String(flexStart || '18:00').split(':').map(Number);
+    if (Number.isNaN(sh) || Number.isNaN(sm)) return null;
+
+    const slotDur = Number(activeCourt.slotDurationMinutes || 60);
+    const rate = Number(activeCourt.pricePerSlot || 0);
+    const dur = Math.max(30, Number(flexDuration) || 45);
+    const startDt = new Date(`${date}T${String(sh).padStart(2, '0')}:${String(sm).padStart(2, '0')}:00`);
+    const endDt = new Date(startDt.getTime() + dur * 60000);
+
+    const toLocalIso = (d) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:00`;
+
+    const allDay = availability.slots || [];
+    const opensAt = allDay.length ? new Date(allDay[0].startTime) : null;
+    const closesAt = allDay.length ? new Date(allDay[allDay.length - 1].endTime) : null;
+    const blockedRanges = allDay
+      .filter((s) => s.status === 'BOOKED' || s.status === 'BLOCKED')
+      .map((s) => ({ start: new Date(s.startTime), end: new Date(s.endTime) }));
+
+    const isWindowValid = (s, e) => {
+      if (s.getTime() <= Date.now()) return { ok: false, reason: 'Start time is in the past' };
+      if (opensAt && s < opensAt) return { ok: false, reason: 'Before court opening hours' };
+      if (closesAt && e > closesAt) return { ok: false, reason: 'After court closing hours' };
+      const clash = blockedRanges.some((r) => s < r.end && r.start < e);
+      if (clash) return { ok: false, reason: 'Overlaps an existing booking or maintenance block' };
+      return { ok: true, reason: '' };
+    };
+
+    const check = isWindowValid(startDt, endDt);
+    const price = Math.round(((rate * dur) / slotDur) * 100) / 100;
+
+    // Suggest up to 3 nearest available windows if current pick is unavailable
+    const suggestions = [];
+    if (!check.ok && opensAt && closesAt) {
+      const scanStart = new Date(Math.max(opensAt.getTime(), Math.ceil((Date.now() + 5 * 60000) / (15 * 60000)) * 15 * 60000));
+      for (let t = scanStart.getTime(); t + dur * 60000 <= closesAt.getTime() && suggestions.length < 3; t += 15 * 60000) {
+        const cs = new Date(t);
+        const ce = new Date(t + dur * 60000);
+        if (isWindowValid(cs, ce).ok) {
+          suggestions.push({
+            startHm: `${String(cs.getHours()).padStart(2, '0')}:${String(cs.getMinutes()).padStart(2, '0')}`,
+            endHm: `${String(ce.getHours()).padStart(2, '0')}:${String(ce.getMinutes()).padStart(2, '0')}`,
+            price,
+          });
+        }
+      }
+    }
+
+    return {
+      startTime: toLocalIso(startDt),
+      endTime: toLocalIso(endDt),
+      durationMinutes: dur,
+      price,
+      ok: check.ok,
+      reason: check.reason,
+      suggestions,
+    };
+  }, [bookingMode, activeCourt, availability, date, flexStart, flexDuration]);
+
+  const activeSelection =
+    bookingMode === 'FLEXIBLE'
+      ? flexQuote?.ok
+        ? [{ startTime: flexQuote.startTime, endTime: flexQuote.endTime, price: flexQuote.price }]
+        : []
+      : selectedSlots;
+
+  const totalAmount = activeSelection.reduce((sum, s) => sum + (Number(s.price) || 0), 0);
 
   async function bookSlots() {
-    if (selectedSlots.length === 0 || !activeCourt) return;
+    if (activeSelection.length === 0 || !activeCourt) return;
     setError('');
 
     const cleanWaDigits = waNumber.replace(/\D/g, '');
@@ -269,8 +350,8 @@ export default function FacilityDetails() {
     // Interactive demo booking saved to localStorage and routed straight to Checkout Payment Page
     if (facility?.isSample) {
       setBookingBusy(true);
-      const first = selectedSlots[0];
-      const last = selectedSlots[selectedSlots.length - 1];
+      const first = activeSelection[0];
+      const last = activeSelection[activeSelection.length - 1];
       const ref = `QC-MUM-${Math.floor(100000 + Math.random() * 900000)}`;
       const booking = {
         bookingId: `demo-${Date.now()}`,
@@ -281,7 +362,10 @@ export default function FacilityDetails() {
         courtName: activeCourt.courtName,
         startTime: first.startTime,
         endTime: last.endTime,
-        slotDurationMinutes: selectedSlots.length * (activeCourt.slotDurationMinutes || 60),
+        slotDurationMinutes:
+          bookingMode === 'FLEXIBLE'
+            ? flexQuote?.durationMinutes || 45
+            : activeSelection.length * (activeCourt.slotDurationMinutes || 60),
         baseAmount: totalAmount,
         discountAmount: 0,
         finalAmount: totalAmount,
@@ -304,12 +388,13 @@ export default function FacilityDetails() {
 
     setBookingBusy(true);
     try {
-      const first = selectedSlots[0];
-      const last = selectedSlots[selectedSlots.length - 1];
+      const first = activeSelection[0];
+      const last = activeSelection[activeSelection.length - 1];
       const created = await bookingService.create({
         courtId: Number(selectedCourtId),
         startTime: first.startTime,
         endTime: last.endTime,
+        flexible: bookingMode === 'FLEXIBLE',
       });
       if (waEnabled && formattedWa) {
         try {
@@ -588,6 +673,139 @@ export default function FacilityDetails() {
                   </div>
                 </div>
 
+                {/* Fixed Slots vs Flexible Custom Time Toggle */}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e4e9e6] bg-[#f7faf8] p-1.5">
+                  <div className="flex flex-1 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setBookingMode('FIXED')}
+                      className={`flex-1 cursor-pointer rounded-xl px-3 py-2 text-xs font-bold transition ${
+                        bookingMode === 'FIXED'
+                          ? 'bg-[#18422f] text-white shadow-xs'
+                          : 'text-[#4f5b55] hover:text-[#111814]'
+                      }`}
+                    >
+                      Fixed slots
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBookingMode('FLEXIBLE')}
+                      className={`flex-1 cursor-pointer rounded-xl px-3 py-2 text-xs font-bold transition ${
+                        bookingMode === 'FLEXIBLE'
+                          ? 'bg-[#18422f] text-white shadow-xs'
+                          : 'text-[#4f5b55] hover:text-[#111814]'
+                      }`}
+                    >
+                      Custom time · Pro-rated
+                    </button>
+                  </div>
+                </div>
+
+                {bookingMode === 'FLEXIBLE' ? (
+                  <div className="space-y-4 rounded-2xl border border-[#cde2d6] bg-[#f7faf8] p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-extrabold text-[#111814]">Pick your convenient time</p>
+                        <p className="text-xs text-[#66716b]">
+                          15-min steps · Pay only for the exact minutes you play (e.g. 45 min = 75% rate).
+                        </p>
+                      </div>
+                      {date === toIso(new Date()) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const now = new Date();
+                            const rounded = Math.ceil((now.getHours() * 60 + now.getMinutes() + 5) / 15) * 15;
+                            const h = Math.min(22, Math.floor(rounded / 60));
+                            const m = rounded % 60;
+                            setFlexStart(`${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
+                            setFlexDuration(45);
+                          }}
+                          className="cursor-pointer rounded-lg bg-[#18422f] px-3 py-1.5 text-[11px] font-bold text-white"
+                        >
+                          Play now
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="block space-y-1">
+                        <span className="text-xs font-bold text-[#111814]">Start time</span>
+                        <input
+                          type="time"
+                          step="900"
+                          value={flexStart}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (!val) return;
+                            const [hh, mm] = val.split(':').map(Number);
+                            const snapM = Math.round(mm / 15) * 15;
+                            const finalH = snapM === 60 ? (hh + 1) % 24 : hh;
+                            const finalM = snapM === 60 ? 0 : snapM;
+                            setFlexStart(`${String(finalH).padStart(2, '0')}:${String(finalM).padStart(2, '0')}`);
+                          }}
+                          className="w-full rounded-xl border border-[#dce2de] bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#18422f]"
+                        />
+                      </label>
+
+                      <label className="block space-y-1">
+                        <span className="text-xs font-bold text-[#111814]">Duration</span>
+                        <select
+                          value={flexDuration}
+                          onChange={(e) => setFlexDuration(Number(e.target.value))}
+                          className="w-full rounded-xl border border-[#dce2de] bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#18422f]"
+                        >
+                          <option value={30}>30 mins</option>
+                          <option value={45}>45 mins</option>
+                          <option value={60}>60 mins (1 hr)</option>
+                          <option value={90}>90 mins (1.5 hrs)</option>
+                          <option value={120}>120 mins (2 hrs)</option>
+                        </select>
+                      </label>
+                    </div>
+
+                    {flexQuote && (
+                      <div
+                        className={`rounded-xl border p-3 text-xs ${
+                          flexQuote.ok
+                            ? 'border-[#bdd9c7] bg-[#eaf3ed] text-[#18422f]'
+                            : 'border-[#ecd8b0] bg-[#fcf4e6] text-[#8a5a10]'
+                        }`}
+                      >
+                        {flexQuote.ok ? (
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-bold">
+                              Available: {formatTime(flexQuote.startTime)} – {formatTime(flexQuote.endTime)} ({flexQuote.durationMinutes} min)
+                            </span>
+                            <span className="text-sm font-extrabold tabular-nums">
+                              {formatCurrency(flexQuote.price)}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            <p className="font-bold">Not available: {flexQuote.reason}</p>
+                            {flexQuote.suggestions.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-medium">Try next open:</span>
+                                {flexQuote.suggestions.map((sg) => (
+                                  <button
+                                    key={sg.startHm}
+                                    type="button"
+                                    onClick={() => setFlexStart(sg.startHm)}
+                                    className="cursor-pointer rounded-lg border border-[#18422f]/30 bg-white px-2.5 py-1 text-[11px] font-bold text-[#18422f] hover:bg-[#eaf3ed]"
+                                  >
+                                    {sg.startHm}–{sg.endHm} ({formatCurrency(sg.price)})
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                <>
                 {/* Time of Day Toggle Pills */}
                 <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                   <div className="no-scrollbar inline-flex max-w-full overflow-x-auto rounded-xl border border-[#e4e9e6] bg-[#f7faf8] p-1">
@@ -660,6 +878,8 @@ export default function FacilityDetails() {
                     })}
                   </div>
                 )}
+                </>
+                )}
               </>
             )}
           </div>
@@ -707,10 +927,14 @@ export default function FacilityDetails() {
                 <dd className="font-semibold text-[#111814] tabular-nums">{date}</dd>
               </div>
               <div className="flex justify-between gap-2">
-                <dt className="text-[#66716b]">Slots ({selectedSlots.length})</dt>
+                <dt className="text-[#66716b]">
+                  {bookingMode === 'FLEXIBLE' ? 'Custom window' : `Slots (${activeSelection.length})`}
+                </dt>
                 <dd className="text-right text-xs font-semibold text-[#18422f] tabular-nums">
-                  {selectedSlots.length > 0
-                    ? selectedSlots.map((s) => formatTime(s.startTime)).join(', ')
+                  {activeSelection.length > 0
+                    ? bookingMode === 'FLEXIBLE'
+                      ? `${formatTime(activeSelection[0].startTime)} – ${formatTime(activeSelection[0].endTime)} (${flexQuote?.durationMinutes}m)`
+                      : activeSelection.map((s) => formatTime(s.startTime)).join(', ')
                     : 'Not selected'}
                 </dd>
               </div>
@@ -724,7 +948,7 @@ export default function FacilityDetails() {
             </div>
 
             {/* Inline Payment Option (shown right beside / below slots once selected) */}
-            {selectedSlots.length > 0 && (
+            {activeSelection.length > 0 && (
               <div className="animate-pop-in space-y-2.5 rounded-2xl border border-[#cde2d6] bg-[#f7faf8] p-3.5">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-extrabold text-[#111814]">Payment option</p>
@@ -829,13 +1053,13 @@ export default function FacilityDetails() {
 
             <Button
               className="w-full py-3"
-              disabled={selectedSlots.length === 0 || bookingBusy}
+              disabled={activeSelection.length === 0 || bookingBusy}
               onClick={bookSlots}
             >
               {bookingBusy
                 ? 'Preparing checkout...'
                 : facility.isSample
-                  ? `Proceed to payment (${selectedSlots.length}) →`
+                  ? `Proceed to payment (${activeSelection.length}) →`
                   : user
                     ? 'Proceed to checkout →'
                     : 'Sign in to book'}
@@ -848,11 +1072,14 @@ export default function FacilityDetails() {
       </div>
 
       {/* Floating Mobile Slot Selection Bar — hides automatically once Payment is in view */}
-      {selectedSlots.length > 0 && !paymentVisible && (
+      {activeSelection.length > 0 && !paymentVisible && (
         <div className="animate-pop-in fixed inset-x-3 bottom-[72px] z-20 flex items-center justify-between gap-3 rounded-2xl border border-[#18422f]/30 bg-[#18422f] px-4 py-3 text-white shadow-xl lg:hidden">
           <div>
             <p className="text-[11px] font-medium text-[#cde2d6]">
-              {selectedSlots.length} slot{selectedSlots.length > 1 ? 's' : ''} · {paymentMethod}
+              {bookingMode === 'FLEXIBLE'
+                ? `${flexQuote?.durationMinutes || 45} min custom`
+                : `${activeSelection.length} slot${activeSelection.length > 1 ? 's' : ''}`}{' '}
+              · {paymentMethod}
             </p>
             <p className="text-base font-extrabold tabular-nums">{formatCurrency(totalAmount)}</p>
           </div>

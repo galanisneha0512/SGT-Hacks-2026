@@ -35,17 +35,20 @@ public class PaymentService {
     private final BookingRepository bookingRepository;
     private final CourtBlockRepository courtBlockRepository;
     private final NotificationService notificationService;
+    private final TwilioWhatsAppService twilioWhatsAppService;
 
     public PaymentService(
             PaymentRepository paymentRepository,
             BookingRepository bookingRepository,
             CourtBlockRepository courtBlockRepository,
-            NotificationService notificationService
+            NotificationService notificationService,
+            TwilioWhatsAppService twilioWhatsAppService
     ) {
         this.paymentRepository = paymentRepository;
         this.bookingRepository = bookingRepository;
         this.courtBlockRepository = courtBlockRepository;
         this.notificationService = notificationService;
+        this.twilioWhatsAppService = twilioWhatsAppService;
     }
 
     @Transactional
@@ -149,6 +152,15 @@ public class PaymentService {
                             + " (" + booking.getBookingReference() + ").",
                     "BOOKING",
                     bookingId
+            );
+            // Send automated WhatsApp confirmation if TWILIO_* env vars are configured
+            twilioWhatsAppService.sendBookingConfirmation(
+                    user.getPhone(),
+                    booking.getBookingReference(),
+                    booking.getFacilityName(),
+                    booking.getCourtName(),
+                    booking.getStartTime(),
+                    booking.getEndTime()
             );
         } else {
             notificationService.notify(
