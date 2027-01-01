@@ -121,7 +121,18 @@ export const SEEDED_DEMO_BOOKINGS = [
 ];
 
 export function getFavorites() {
-  return readJson(FAVORITES_KEY, []);
+  const raw = readJson(FAVORITES_KEY, []);
+  if (!Array.isArray(raw)) return [];
+  // Deduplicate and drop legacy phantom demo IDs ('demo-1', 'demo-6') so Saved never gets stuck
+  const cleaned = [...new Set(raw.map(String).filter((id) => id && !id.startsWith('demo-')))];
+  if (cleaned.length !== raw.length) {
+    try {
+      localStorage.setItem(FAVORITES_KEY, JSON.stringify(cleaned));
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return cleaned;
 }
 
 export function toggleFavorite(venueId) {
