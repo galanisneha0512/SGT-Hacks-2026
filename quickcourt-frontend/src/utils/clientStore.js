@@ -121,7 +121,7 @@ export const SEEDED_DEMO_BOOKINGS = [
 ];
 
 export function getFavorites() {
-  return readJson(FAVORITES_KEY, ['demo-1', 'demo-6']);
+  return readJson(FAVORITES_KEY, []);
 }
 
 export function toggleFavorite(venueId) {
