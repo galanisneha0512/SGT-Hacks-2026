@@ -26,6 +26,7 @@ export default function MyBookings() {
   const [page, setPage] = useState(0);
   const [data, setData] = useState({ items: [], totalPages: 0, totalItems: 0 });
   const [loading, setLoading] = useState(true);
+  const [authRequired, setAuthRequired] = useState(false);
   const [cancelTarget, setCancelTarget] = useState(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -34,35 +35,53 @@ export default function MyBookings() {
 
   const [expandedPayments, setExpandedPayments] = useState({}); // { [bookingId]: PaymentResponse[] | 'loading' }
 
+  const filterForTab = useCallback((items, activeTab) => {
+    const nowMs = Date.now();
+    if (activeTab === 'UPCOMING') {
+      return items.filter(
+        (b) =>
+          (b.bookingStatus === 'CONFIRMED' || b.bookingStatus === 'PENDING') &&
+          new Date(b.endTime).getTime() > nowMs
+      );
+    }
+    if (activeTab === 'COMPLETED') {
+      return items.filter(
+        (b) =>
+          b.bookingStatus === 'COMPLETED' ||
+          (b.bookingStatus === 'CONFIRMED' && new Date(b.endTime).getTime() <= nowMs)
+      );
+    }
+    return items.filter((b) => b.bookingStatus === activeTab);
+  }, []);
+
   const load = useCallback(async () => {
     setLoading(true);
+    setAuthRequired(false);
     try {
-      const statusParam = tab === 'UPCOMING' ? '' : tab;
-      const res = await bookingService.my({ status: statusParam, page, size: 10 });
+      // Fetch UPCOMING/COMPLETED broadly so recently ended CONFIRMED slots land in Completed immediately
+      const statusParam = tab === 'UPCOMING' || tab === 'COMPLETED' ? '' : tab;
+      const res = await bookingService.my({ status: statusParam, page, size: 20 });
       const liveItems = res?.items || [];
-      const demoItems = getDemoBookings();
-      const merged = liveItems.length > 0 ? liveItems : demoItems;
       setData({
         ...res,
-        items:
-          tab === 'UPCOMING'
-            ? merged.filter((b) => b.bookingStatus === 'CONFIRMED' || b.bookingStatus === 'PENDING')
-            : merged.filter((b) => b.bookingStatus === tab),
+        items: filterForTab(liveItems, tab),
       });
-    } catch {
-      const demoItems = getDemoBookings();
-      setData({
-        items:
-          tab === 'UPCOMING'
-            ? demoItems.filter((b) => b.bookingStatus === 'CONFIRMED' || b.bookingStatus === 'PENDING')
-            : demoItems.filter((b) => b.bookingStatus === tab),
-        totalPages: 0,
-        totalItems: demoItems.length,
-      });
+    } catch (err) {
+      if (err?.status === 401) {
+        setAuthRequired(true);
+        setData({ items: [], totalPages: 0, totalItems: 0 });
+      } else {
+        const demoItems = getDemoBookings();
+        setData({
+          items: filterForTab(demoItems, tab),
+          totalPages: 0,
+          totalItems: demoItems.length,
+        });
+      }
     } finally {
       setLoading(false);
     }
-  }, [tab, page]);
+  }, [tab, page, filterForTab]);
 
   useEffect(() => {
     load();
@@ -224,6 +243,13 @@ export default function MyBookings() {
 
       {loading ? (
         <Loader label="Loading your bookings..." />
+      ) : authRequired ? (
+        <div className="animate-fade-up surface-card flex flex-wrap items-center justify-center gap-2 px-6 py-11 text-sm text-[#66716b]">
+          <span>Please sign in to view your real bookings.</span>
+          <Link to="/login" className="font-bold text-[#18422f] hover:underline">
+            Sign in →
+          </Link>
+        </div>
       ) : data.items.length === 0 ? (
         <div className="animate-fade-up surface-card flex flex-wrap items-center justify-center gap-1.5 px-6 py-11 text-sm text-[#66716b]">
           <span>No {tab.toLowerCase()} bookings yet.</span>
